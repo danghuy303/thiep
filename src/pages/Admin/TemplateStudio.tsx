@@ -135,10 +135,25 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
 
   // Lưu toàn bộ dữ liệu mẫu cùng 1 lúc
   const handleSaveAll = () => {
+    const existingEvents = db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order)
+    const nextEvents = existingEvents.map((e, idx) => {
+      if (idx === 1 || e.order === 2) {
+        return {
+          ...e,
+          date: draftWedding.weddingDate,
+          time: draftWedding.weddingTime,
+          address: `${draftWedding.venueName} - ${draftWedding.venueAddress}`,
+          googleMapsUrl: draftWedding.googleMapsUrl,
+        }
+      }
+      return e
+    })
+
     storeApi.batchUpdateTemplate(wedding.id, {
       wedding: draftWedding,
       photos,
       bankAccounts: [bank],
+      events: nextEvents.length > 0 ? nextEvents : undefined,
       settings,
     })
     triggerToast('✓ Đã lưu toàn bộ thông tin & ảnh mẫu thiệp thành công!')
@@ -334,7 +349,18 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
   // Dữ liệu cho Live Preview
   const previewPack = {
     wedding: draftWedding,
-    events: db.events.filter((e) => e.weddingId === wedding.id),
+    events: db.events
+      .filter((e) => e.weddingId === wedding.id)
+      .map((e, idx) =>
+        idx === 1 || e.order === 2
+          ? {
+              ...e,
+              date: draftWedding.weddingDate,
+              time: draftWedding.weddingTime,
+              address: `${draftWedding.venueName} - ${draftWedding.venueAddress}`,
+            }
+          : e
+      ),
     photos,
     loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
     wishes: db.wishes.filter((w) => w.weddingId === wedding.id),

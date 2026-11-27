@@ -236,7 +236,13 @@ function InvitationBody(
     address: wedding.venueAddress,
     description: 'Lễ thành hôn được cử hành tại tư gia.',
   }
-  const reception = events[1] || ceremony
+  const rawReception = events[1] || ceremony
+  const reception = {
+    ...rawReception,
+    date: wedding.weddingDate || rawReception.date,
+    time: wedding.weddingTime || rawReception.time,
+    address: wedding.venueAddress || rawReception.address,
+  }
 
   // Calendar date breakdown
   const dateObj = new Date(`${wedding.weddingDate}T00:00:00`)
