@@ -15,6 +15,7 @@ import {
   X,
   Eye,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { authService } from '../../services/auth/authService'
@@ -34,6 +35,7 @@ export function AdminShell() {
   const items = wedding
     ? [
         { to: `/admin/weddings/${wedding.id}`, icon: Home, label: 'Tổng quan', end: true },
+        { to: `/admin/weddings/${wedding.id}/template-studio`, icon: Sparkles, label: '⚡ Template Studio (Upload Mẫu)', highlight: true },
         { to: `/admin/weddings/${wedding.id}/couple`, icon: Heart, label: 'Cô dâu & Chú rể' },
         { to: `/admin/weddings/${wedding.id}/album`, icon: Camera, label: 'Album ảnh cưới' },
         { to: `/admin/weddings/${wedding.id}/story`, icon: Heart, label: 'Câu chuyện tình yêu' },
@@ -46,7 +48,10 @@ export function AdminShell() {
         { to: `/admin/weddings/${wedding.id}/theme`, icon: Palette, label: 'Tông màu Theme' },
         { to: `/admin/weddings/${wedding.id}/settings`, icon: Settings, label: 'Cài đặt nhạc & SEO' },
       ]
-    : [{ to: '/admin', icon: Home, label: 'Bảng điều khiển', end: true }]
+    : [
+        { to: '/admin', icon: Home, label: 'Bảng điều khiển', end: true },
+        { to: '/admin/template-studio', icon: Sparkles, label: '⚡ Template Studio (Upload Mẫu)', end: true },
+      ]
 
   return (
     <div className="min-h-dvh flex flex-col md:flex-row bg-[#f8f5ef] text-[#2c1a16] font-sans">

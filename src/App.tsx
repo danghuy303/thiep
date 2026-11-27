@@ -6,6 +6,7 @@ import { AdminShell } from './pages/Admin/AdminShell'
 import { AdminDashboard } from './pages/Admin/AdminDashboard'
 import { RequireAdmin } from './pages/Admin/RequireAdmin'
 import { PreviewPage } from './pages/Admin/PreviewPage'
+import { TemplateStudio } from './pages/Admin/TemplateStudio'
 import {
   AlbumEditor,
   CoupleEditor,
@@ -37,7 +38,9 @@ export default function App() {
           <Route element={<RequireAdmin />}>
             <Route path="/admin" element={<AdminShell />}>
               <Route index element={<AdminDashboard />} />
+              <Route path="template-studio" element={<TemplateStudio />} />
               <Route path="weddings/:weddingId" element={<WeddingHome />} />
+              <Route path="weddings/:weddingId/template-studio" element={<TemplateStudio />} />
               <Route path="weddings/:weddingId/couple" element={<CoupleEditor />} />
               <Route path="weddings/:weddingId/album" element={<AlbumEditor />} />
               <Route path="weddings/:weddingId/story" element={<StoryEditor />} />

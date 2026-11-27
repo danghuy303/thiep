@@ -15,7 +15,7 @@ import { seedDatabase } from '../../data/seed'
 import { slugifyVi, uid } from '../../utils'
 import { authService, type Session } from '../auth/authService'
 
-const DB_KEY = 'wi_db_v1'
+const DB_KEY = 'wi_db_v2'
 
 function loadDb(): AppDatabase {
   const raw = localStorage.getItem(DB_KEY)
@@ -33,10 +33,15 @@ function loadDb(): AppDatabase {
       })
       if (data.settings) {
         data.settings.forEach((s) => {
-          if (!s.defaultGuestLabel || s.defaultGuestLabel === 'Quý khách') {
+          if (typeof s.defaultGuestLabel === 'undefined') {
             s.defaultGuestLabel = 'Vợ chồng bạn chung'
           }
         })
+      }
+      // Đảm bảo ảnh cưới không bị lỗi 404 và theo layout album mới
+      const hasBrokenPhoto = data.photos?.some((p) => p.url.includes('photo-1522673607200-164a1a0acde7'))
+      if (!data.photos || data.photos.length === 0 || hasBrokenPhoto) {
+        data.photos = seedDatabase().photos
       }
       localStorage.setItem(DB_KEY, JSON.stringify(data))
     }
@@ -201,6 +206,51 @@ export const storeApi = {
       bankAccounts: [...d.bankAccounts.filter((b) => b.weddingId !== weddingId), ...banks],
     }))
   },
+  batchUpdateTemplate(
+    weddingId: string,
+    payload: {
+      wedding?: Partial<Wedding>
+      photos?: Photo[]
+      bankAccounts?: BankAccount[]
+      events?: WeddingEvent[]
+      settings?: Partial<WeddingSettings>
+    }
+  ) {
+    mutate((d) => {
+      let nextWeddings = d.weddings
+      if (payload.wedding) {
+        nextWeddings = d.weddings.map((w) =>
+          w.id === weddingId ? { ...w, ...payload.wedding, updatedAt: new Date().toISOString() } : w
+        )
+      }
+      let nextPhotos = d.photos
+      if (payload.photos) {
+        nextPhotos = [...d.photos.filter((p) => p.weddingId !== weddingId), ...payload.photos]
+      }
+      let nextBanks = d.bankAccounts
+      if (payload.bankAccounts) {
+        nextBanks = [...d.bankAccounts.filter((b) => b.weddingId !== weddingId), ...payload.bankAccounts]
+      }
+      let nextEvents = d.events
+      if (payload.events) {
+        nextEvents = [...d.events.filter((e) => e.weddingId !== weddingId), ...payload.events]
+      }
+      let nextSettings = d.settings
+      if (payload.settings) {
+        nextSettings = d.settings.map((s) =>
+          s.weddingId === weddingId ? { ...s, ...payload.settings } : s
+        )
+      }
+      return {
+        ...d,
+        weddings: nextWeddings,
+        photos: nextPhotos,
+        bankAccounts: nextBanks,
+        events: nextEvents,
+        settings: nextSettings,
+      }
+    })
+  },
   upsertGuest(guest: Guest) {
     mutate((d) => {
       const exists = d.guests.some((g) => g.id === guest.id)
@@ -213,20 +263,24 @@ export const storeApi = {
   deleteGuest(id: string) {
     mutate((d) => ({ ...d, guests: d.guests.filter((g) => g.id !== id) }))
   },
-  importGuests(weddingId: string, rows: Array<{ name: string; numberOfGuests: number; relationship: string }>) {
+  importGuests(
+    weddingId: string,
+    rows: Array<{ name: string; displayName?: string; prefix?: string; numberOfGuests?: number; relationship?: string }>,
+  ) {
     const existing = db.guests.filter((g) => g.weddingId === weddingId).map((g) => g.slug)
     const created: Guest[] = rows.map((row) => {
-      const base = slugifyVi(row.name)
+      const base = slugifyVi(row.displayName || row.name) || uid('g')
       const slug = uniqueSlug(existing, base)
       existing.push(slug)
       return {
         id: uid('guest'),
         weddingId,
         name: row.name,
-        displayName: row.name,
+        displayName: row.displayName || row.name,
+        prefix: row.prefix,
         slug,
         numberOfGuests: row.numberOfGuests || 1,
-        relationship: row.relationship || '',
+        relationship: row.relationship || 'Khách mời',
         status: 'pending',
         createdAt: new Date().toISOString(),
       }
@@ -239,6 +293,22 @@ export const storeApi = {
   },
   addWish(wish: Wish) {
     mutate((d) => ({ ...d, wishes: [wish, ...d.wishes] }))
+  },
+  mergeWishes(weddingId: string, incoming: Wish[]) {
+    mutate((d) => {
+      const other = d.wishes.filter((w) => w.weddingId !== weddingId)
+      const current = d.wishes.filter((w) => w.weddingId === weddingId)
+      const currentIds = new Set(current.map((w) => w.id))
+      const combined = [...current]
+      for (const inc of incoming) {
+        if (!currentIds.has(inc.id)) {
+          combined.push(inc)
+          currentIds.add(inc.id)
+        }
+      }
+      combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      return { ...d, wishes: [...combined, ...other] }
+    })
   },
   updateWish(wish: Wish) {
     mutate((d) => ({ ...d, wishes: d.wishes.map((w) => (w.id === wish.id ? wish : w)) }))

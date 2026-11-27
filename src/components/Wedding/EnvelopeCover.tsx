@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Heart, Volume2, VolumeX } from 'lucide-react'
 import type { Guest, Wedding, WeddingSettings } from '../../types'
 import { formatWeddingDate } from '../../utils'
@@ -19,7 +19,8 @@ export function EnvelopeCover({
   musicOn: boolean
   onToggleMusic: () => void
 }) {
-  const guestLabel = guest?.displayName || settings.defaultGuestLabel
+  const shouldReduceMotion = useReducedMotion()
+  const guestLabel = guest?.displayName || settings.defaultGuestLabel || 'Vợ chồng bạn chung'
 
   return (
     <div className="relative min-h-dvh bg-[#450b14] text-[#450b14] overflow-hidden flex flex-col items-center justify-center px-4 py-8">
@@ -33,7 +34,7 @@ export function EnvelopeCover({
               left: `${(i * 17) % 95}%`,
               top: `${(i * 23) % 90}%`,
             }}
-            animate={{
+            animate={shouldReduceMotion ? { opacity: 0.4 } : {
               y: [0, -25, 0],
               opacity: [0.2, 0.6, 0.2],
               scale: [0.8, 1.1, 0.8],
@@ -62,9 +63,9 @@ export function EnvelopeCover({
 
       {/* Central Envelope / Invitation Card (Matching Image 1) */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.92, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.8, ease: 'easeOut' }}
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.8, ease: 'easeOut' }}
         className="relative w-full max-w-[370px] bg-[#faf6f0] rounded-2xl p-7 md:p-9 shadow-[0_25px_60px_rgba(0,0,0,0.55)] border border-amber-200/40 text-center flex flex-col items-center z-10"
       >
         {/* Decorative Floral Side Ornaments (Resized smaller & positioned to avoid obscuring text) */}
@@ -102,10 +103,10 @@ export function EnvelopeCover({
         {/* Dynamic Guest Greeting Typography (Text style replacing dark box form) */}
         <div className="my-4 text-center z-10 w-full px-2">
           <p className="text-xs uppercase tracking-[0.25em] text-[#8c6d1e] font-sans font-semibold mb-1">
-            {settings.invitationPrefix || 'KÍNH MỜI'}
+            {guest?.prefix || settings.invitationPrefix || 'KÍNH MỜI'}
           </p>
           <p className="serif text-2xl md:text-3xl text-[#450b14] font-bold tracking-tight leading-snug">
-            {guestLabel && guestLabel !== 'Quý khách' ? guestLabel : (settings.defaultGuestLabel || 'Vợ chồng bạn chung')}
+            {guestLabel}
           </p>
         </div>
 

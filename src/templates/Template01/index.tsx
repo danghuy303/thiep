@@ -1,36 +1,32 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Calendar,
-  ChevronLeft,
-  ChevronRight,
   Copy,
-  GlassWater,
   Heart,
   Home,
+  MapPin,
   Music2,
   Navigation,
-  Sparkles,
-  Users,
-  Utensils,
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import type { WeddingTemplateProps } from '../../types'
-import { cn, getDirectAudioUrl, uid, weekdayVi } from '../../utils'
+import { extractYouTubeId, getDirectAudioUrl, weekdayVi } from '../../utils'
 import { EnvelopeCover } from '../../components/Wedding/EnvelopeCover'
 import { EnvelopeGraphic } from '../../components/Wedding/EnvelopeGraphic'
 import { Lightbox } from '../../components/Wedding/Lightbox'
+import { AlbumGrid } from '../../components/Wedding/AlbumGrid'
 import { TrauCauOrnament } from '../../components/Wedding/TrauCauOrnament'
-import { Reveal } from '../../components/Wedding/Reveal'
 import { GiftBoxCard } from '../../components/Wedding/GiftBoxCard'
-import { storeApi } from '../../services/wedding/store'
+import { Timeline } from '../../components/Wedding/Timeline'
+import { fetchOnlineWishes, submitWish } from '../../services/wedding/wishService'
 
 const nav = [
   { id: 'home', label: 'Home' },
   { id: 'ceremony', label: 'Lễ Cưới' },
-  { id: 'album', label: 'Album' },
+  { id: 'album', label: 'ALBUM' },
   { id: 'reception', label: 'Tiệc Cưới' },
   { id: 'schedule', label: 'Lịch Trình' },
   { id: 'rsvp', label: 'Sổ Bút' },
@@ -83,10 +79,16 @@ export function Template01(props: WeddingTemplateProps) {
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [giftOpen, setGiftOpen] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null)
   const album = photos.filter((p) => p.category === 'album' || p.category === 'hero')
   const guestLabel = guest?.displayName || settings.defaultGuestLabel
+  const ytVideoId = wedding.musicUrl ? extractYouTubeId(wedding.musicUrl) : null
 
   useEffect(() => {
+    if (ytVideoId) {
+      // Handled by hidden YouTube iframe
+      return
+    }
     const targetUrl = getDirectAudioUrl(wedding.musicUrl)
     const audio = new Audio(targetUrl)
     audio.loop = true
@@ -94,8 +96,9 @@ export function Template01(props: WeddingTemplateProps) {
     audioRef.current = audio
 
     const handleAudioError = () => {
-      if (audioRef.current && targetUrl !== '/music/vay-cuoi.mp3') {
-        audioRef.current.src = '/music/vay-cuoi.mp3'
+      const fallbackUrl = getDirectAudioUrl('/music/vay-cuoi.mp3')
+      if (audioRef.current && targetUrl !== fallbackUrl) {
+        audioRef.current.src = fallbackUrl
         audioRef.current.load()
       }
     }
@@ -107,9 +110,20 @@ export function Template01(props: WeddingTemplateProps) {
       audio.pause()
       audioRef.current = null
     }
-  }, [wedding.musicUrl, wedding.musicVolume])
+  }, [wedding.musicUrl, wedding.musicVolume, ytVideoId])
+
+  useEffect(() => {
+    void fetchOnlineWishes(wedding.id)
+  }, [wedding.id])
 
   const toggleMusic = () => {
+    if (ytVideoId && ytIframeRef.current?.contentWindow) {
+      const func = musicOn ? 'pauseVideo' : 'playVideo'
+      ytIframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*')
+      setMusicOn(!musicOn)
+      return
+    }
+
     const audio = audioRef.current
     if (!audio) return
     if (musicOn) {
@@ -118,7 +132,7 @@ export function Template01(props: WeddingTemplateProps) {
     } else {
       void audio.play().then(() => setMusicOn(true)).catch(() => {
         // Fallback to default mp3 on play error
-        audio.src = '/music/vay-cuoi.mp3'
+        audio.src = getDirectAudioUrl('/music/vay-cuoi.mp3')
         audio.load()
         void audio.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false))
       })
@@ -127,14 +141,19 @@ export function Template01(props: WeddingTemplateProps) {
 
   const openInvitation = () => {
     setOpened(true)
-    if (audioRef.current) {
-      void audioRef.current.play().then(() => setMusicOn(true)).catch(() => {
-        if (audioRef.current) {
-          audioRef.current.src = '/music/vay-cuoi.mp3'
-          audioRef.current.load()
-          void audioRef.current.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false))
-        }
-      })
+    if (wedding.musicEnabled ?? true) {
+      if (ytVideoId && ytIframeRef.current?.contentWindow) {
+        ytIframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*')
+        setMusicOn(true)
+      } else if (audioRef.current) {
+        void audioRef.current.play().then(() => setMusicOn(true)).catch(() => {
+          if (audioRef.current) {
+            audioRef.current.src = getDirectAudioUrl('/music/vay-cuoi.mp3')
+            audioRef.current.load()
+            void audioRef.current.play().then(() => setMusicOn(true)).catch(() => setMusicOn(false))
+          }
+        })
+      }
     }
   }
 
@@ -184,6 +203,16 @@ export function Template01(props: WeddingTemplateProps) {
 
       <Lightbox photos={album} index={lightbox} onClose={() => setLightbox(null)} onIndex={setLightbox} />
       {giftOpen && <GiftModal banks={bankAccounts} onClose={() => setGiftOpen(false)} />}
+
+      {ytVideoId && (
+        <iframe
+          ref={ytIframeRef}
+          className="w-0 h-0 opacity-0 pointer-events-none absolute -top-96"
+          src={`https://www.youtube-nocookie.com/embed/${ytVideoId}?enablejsapi=1&loop=1&playlist=${ytVideoId}`}
+          allow="autoplay"
+          title="Background Music"
+        />
+      )}
     </div>
   )
 }
@@ -198,6 +227,7 @@ function InvitationBody(
     onToggleMusic: () => void
   },
 ) {
+  const shouldReduceMotion = useReducedMotion()
   const { wedding, events, wishes, guestLabel, album, onLightbox, onGift } = props
   const ceremony = events[0] || {
     title: 'Lễ thành hôn',
@@ -207,7 +237,6 @@ function InvitationBody(
     description: 'Lễ thành hôn được cử hành tại tư gia.',
   }
   const reception = events[1] || ceremony
-  const [albumIndex, setAlbumIndex] = useState(0)
 
   // Calendar date breakdown
   const dateObj = new Date(`${wedding.weddingDate}T00:00:00`)
@@ -242,7 +271,15 @@ function InvitationBody(
 
       {/* TOP HERO HEADER SECTION: SAVE THE DATE (Matching Image 1) */}
       <header className="relative pt-8 pb-4 px-4 text-center z-10">
-        <p className="tracking-[0.35em] text-[11px] uppercase text-[#8c6d1e] font-sans font-semibold mb-2">SAVE THE DATE</p>
+        <motion.p
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+          transition={{ duration: shouldReduceMotion ? 0 : 1.2, ease: 'easeOut' }}
+          className="tracking-[0.35em] text-[11px] uppercase text-[#8c6d1e] font-sans font-semibold mb-2"
+        >
+          SAVE THE DATE
+        </motion.p>
 
         {/* Opened V-Cut Envelope Graphic with Tilted Polaroid Photo & Left Bouquet (Matching Image 1) */}
         <EnvelopeGraphic
@@ -252,103 +289,44 @@ function InvitationBody(
         />
       </header>
 
-      {/* CARD 1: THÔNG TIN LỄ CƯỚI (Dark Burgundy Card) */}
-      <section id="ceremony" className="px-4 py-2 relative z-10">
-        <Reveal>
-          <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
-            {/* Resized floral ornament on right edge - kept small & faint watermark z-0 to never overlap text */}
-            <TrauCauOrnament className="absolute -right-12 md:-right-16 top-1/2 -translate-y-1/2 w-20 md:w-24 h-auto z-0 pointer-events-none drop-shadow-sm opacity-25" />
+      {/* CARD 1: THÔNG TIN TIỆC CƯỚI (Dark Burgundy Card with Calendar) */}
+      <section id="ceremony" className="px-4 py-2 relative z-10 overflow-hidden">
+        <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
+          {/* Resized floral ornament on right edge - kept small & faint watermark z-0 to never overlap text */}
+          <TrauCauOrnament className="absolute -right-12 md:-right-16 top-1/2 -translate-y-1/2 w-20 md:w-24 h-auto z-0 pointer-events-none drop-shadow-sm opacity-25" />
 
-            <div className="relative z-10">
-              <p className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-6">
-                THÔNG TIN LỄ CƯỚI
-              </p>
+          <div className="relative z-10">
+            {/* Tiêu đề section: Scale từ nhỏ phóng lớn dần lên ~2s kèm fade-in */}
+            <motion.p
+              initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+              className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-2 origin-center"
+            >
+              THÔNG TIN TIỆC CƯỚI
+            </motion.p>
 
-              {/* Parents Information (2 Columns with vertical divider) */}
-              <div className="grid grid-cols-2 gap-3 text-xs leading-relaxed border-b border-amber-200/20 pb-5 mb-5 opacity-90">
-                <div className="pr-2 border-r border-amber-200/20 text-center">
-                  <p className="uppercase tracking-widest text-[9px] text-[#e5c882] font-sans mb-1">Ông Bà</p>
-                  <p className="font-semibold text-amber-100">{wedding.groom.father}</p>
-                  <p className="font-semibold text-amber-100">{wedding.groom.mother}</p>
-                </div>
-                <div className="pl-2 text-center">
-                  <p className="uppercase tracking-widest text-[9px] text-[#e5c882] font-sans mb-1">Ông Bà</p>
-                  <p className="font-semibold text-amber-100">{wedding.bride.father}</p>
-                  <p className="font-semibold text-amber-100">{wedding.bride.mother}</p>
-                </div>
-              </div>
-
-              <p className="text-[10px] uppercase tracking-[0.2em] text-amber-200/80 mb-5 px-2">
-                TRÂN TRỌNG BÁO TIN LỄ THÀNH HÔN CỦA CON CHÚNG TÔI
-              </p>
-
-              {/* Full Names */}
-              <div className="space-y-4">
-                <div>
-                  <h3 className="serif text-3xl font-medium text-amber-100">{wedding.groom.name}</h3>
-                  <p className="text-[10px] uppercase tracking-[0.25em] text-[#e5c882] mt-0.5 font-sans">TRƯỞNG NAM</p>
-                </div>
-
-                <p className="script text-2xl text-amber-300">&</p>
-
-                <div>
-                  <h3 className="serif text-3xl font-medium text-amber-100">{wedding.bride.name}</h3>
-                  <p className="text-[10px] uppercase tracking-[0.25em] text-[#e5c882] mt-0.5 font-sans">TRƯỞNG NỮ</p>
-                </div>
-              </div>
-
-              {/* Location & Time */}
-              <div className="mt-7 pt-5 border-t border-amber-200/20">
-                <p className="text-xs uppercase tracking-[0.18em] font-sans text-amber-200 font-medium">
-                  LỄ THÀNH HÔN ĐƯỢC CỬ HÀNH TẠI TƯ GIA
-                </p>
-                <p className="text-xs mt-3 text-amber-100/90 font-sans">
-                  VÀO LÚC {ceremony.time} · {weekdayVi(ceremony.date).toUpperCase()}
-                </p>
-
-                <div className="flex items-center justify-center gap-3 my-3">
-                  <span className="serif text-6xl text-amber-200 font-bold">{dayStr}</span>
-                  <div className="text-left font-sans text-xs tracking-wider border-l border-amber-200/40 pl-3">
-                    <p className="font-bold text-amber-200">THÁNG {monthStr}</p>
-                    <p className="opacity-80">{yearStr}</p>
-                  </div>
-                </div>
-
-                {wedding.lunarDate && (
-                  <p className="text-[11px] italic text-amber-200/80 mt-1 font-serif">({wedding.lunarDate})</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </Reveal>
-      </section>
-
-      {/* SECTION 2: ALBUM ẢNH */}
-      <section id="album" className="mt-12 px-4 text-center relative z-10">
-        <Reveal>
-          <p className="tracking-[0.3em] uppercase text-xs text-[#8c6d1e] font-sans font-semibold mb-6">ALBUM ẢNH</p>
-          <AlbumFan photos={album} index={albumIndex} setIndex={setAlbumIndex} onOpen={onLightbox} />
-        </Reveal>
-      </section>
-
-      {/* CARD 2: THÔNG TIN TIỆC CƯỚI (Dark Burgundy Card with Calendar) */}
-      <section id="reception" className="px-4 mt-12 relative z-10">
-        <Reveal>
-          <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
-            {/* Resized floral ornament on left edge - kept small & faint watermark z-0 to never overlap text */}
-            <TrauCauOrnament className="absolute -left-12 md:-left-16 top-1/2 -translate-y-1/2 w-20 md:w-24 h-auto z-0 pointer-events-none drop-shadow-sm opacity-25 -scale-x-100" />
-
-            <div className="relative z-10">
-              <p className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-2">
-                THÔNG TIN TIỆC CƯỚI
-              </p>
+            {/* Dòng giới thiệu thời gian & ngày tháng */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.9, ease: 'easeOut' }}
+            >
               <p className="text-xs uppercase tracking-[0.2em] text-amber-100/90 font-sans my-3">
                 TIỆC CƯỚI SẼ DIỄN RA VÀO LÚC:
               </p>
 
-              <p className="text-xs text-amber-200 font-sans font-medium">
+              <motion.p
+                initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+                className="text-xs text-amber-200 font-sans font-medium origin-center"
+              >
                 {reception.time} · {weekdayVi(reception.date).toUpperCase()}
-              </p>
+              </motion.p>
 
               <div className="flex items-center justify-center gap-3 my-3">
                 <span className="serif text-6xl text-amber-200 font-bold">{dayStr}</span>
@@ -373,168 +351,305 @@ function InvitationBody(
                   <p className="font-semibold text-amber-100">{reception.time}</p>
                 </div>
               </div>
+            </motion.div>
 
-              {/* Embedded White Mini Calendar Card */}
+            {/* Embedded White Mini Calendar Card */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.9, ease: 'easeOut' }}
+            >
               <MiniCalendar iso={reception.date} />
+            </motion.div>
 
-              {/* Calendar & RSVP Actions */}
-              <div className="mt-6 flex flex-col gap-3 max-w-xs mx-auto">
-                <a
-                  href={generateGoogleCalendarUrl()}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-2 bg-[#5e121e] hover:bg-[#731726] text-amber-100 border border-amber-300/30 py-2.5 px-4 rounded-full text-xs font-sans tracking-wider uppercase transition-colors shadow-sm"
+            {/* Venue & Location Information: Ghim ~0,7s; tên nhà hàng & địa chỉ ~1,5s, trễ ghim ~0,1s */}
+            <div className="mt-5 pt-4 border-t border-amber-200/20 text-center">
+              {/* Ghim ~0,7 giây */}
+              <motion.div
+                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+                whileInView={{ opacity: 1 }}
+                viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+                transition={{ duration: shouldReduceMotion ? 0 : 0.7, ease: 'easeOut' }}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-amber-400/20 text-amber-200 mb-2 shadow-inner"
+              >
+                <MapPin size={18} />
+              </motion.div>
+
+              {/* Tên nhà hàng và địa chỉ ~1,5 giây, trễ ghim ~0,1 giây */}
+              <motion.div
+                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+                whileInView={{ opacity: 1 }}
+                viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+                transition={{ duration: shouldReduceMotion ? 0 : 1.5, delay: shouldReduceMotion ? 0 : 0.1, ease: 'easeOut' }}
+                className="space-y-1.5"
+              >
+                <motion.p
+                  initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+                  className="text-xs uppercase tracking-[0.2em] text-[#e5c882] font-sans font-bold origin-center"
                 >
-                  <Calendar size={14} /> Thêm vào lịch
-                </a>
-                <a
-                  href="#rsvp"
-                  className="inline-flex items-center justify-center gap-2 bg-[#FAF6F0] hover:bg-white text-[#450b14] font-semibold py-2.5 px-4 rounded-full text-xs font-sans tracking-wider uppercase shadow-md transition-colors border border-amber-200/60"
-                >
-                  Xác nhận tham dự
-                </a>
-              </div>
+                  {'TIỆC CƯỚI SẼ TỔ CHỨC TẠI TƯ GIA NHÀ GÁI'}
+                </motion.p>
+                  <p className="text-xs text-amber-100/90 font-sans max-w-xs mx-auto leading-relaxed">
+                    {'(gần ngã tư chợ cá làng thủy trầm)'}
+                  </p>
+              </motion.div>
             </div>
+
+            {/* Action Buttons: Thêm vào lịch & Chỉ đường (Google Maps) */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.8, ease: 'easeOut' }}
+              className="mt-6 flex flex-col gap-3 max-w-xs mx-auto"
+            >
+              <a
+                href={generateGoogleCalendarUrl()}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 bg-[#5e121e] hover:bg-[#731726] text-amber-100 border border-amber-300/30 py-2.5 px-4 rounded-full text-xs font-sans tracking-wider uppercase transition-colors shadow-sm"
+              >
+                <Calendar size={14} /> Thêm vào lịch
+              </a>
+              <a
+                href={
+                  wedding.googleMapsUrl ||
+                  `https://maps.google.com/?q=${encodeURIComponent(`${wedding.venueName} ${wedding.venueAddress}`)}`
+                }
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 bg-[#FAF6F0] hover:bg-white text-[#450b14] font-semibold py-2.5 px-4 rounded-full text-xs font-sans tracking-wider uppercase shadow-md transition-colors border border-amber-200/60"
+              >
+                <Navigation size={14} /> Chỉ đường (Google Maps)
+              </a>
+            </motion.div>
           </div>
-        </Reveal>
+        </div>
       </section>
 
-      {/* VENUE LOCATION SECTION */}
-      <section className="mt-12 px-4 text-center relative z-10">
-        <Reveal>
-          <p className="tracking-[0.25em] uppercase text-xs text-[#8c6d1e] font-sans font-semibold">
-            TIỆC CƯỚI SẼ TỔ CHỨC TẠI
+      {/* SECTION 2: ALBUM */}
+      <section id="album" className="mt-12 text-center relative z-10 w-full overflow-hidden">
+        <motion.div
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+          transition={{ duration: shouldReduceMotion ? 0 : 1.2, ease: 'easeOut' }}
+          className="px-4"
+        >
+          <p className="tracking-[0.3em] uppercase text-xs md:text-sm text-[#8c6d1e] font-sans font-semibold mb-6">
+            ALBUM HÌNH CƯỚI
           </p>
-          <p className="serif text-2xl md:text-3xl text-[#450b14] mt-2 font-medium">{wedding.venueName}</p>
-          <p className="text-xs text-[#7a5a60] mt-1 max-w-xs mx-auto leading-relaxed">{wedding.venueAddress}</p>
+        </motion.div>
+        <AlbumGrid photos={album} onOpen={onLightbox} />
+      </section>
 
-          {wedding.googleMapsUrl && (
-            <a
-              href={wedding.googleMapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 mt-5 bg-[#FAF6F0] border border-[#450b14]/30 text-[#450b14] px-5 py-2.5 rounded-full text-xs font-sans tracking-wider uppercase shadow-sm hover:bg-[#450b14] hover:text-amber-100 transition-colors font-medium"
+      {/* CARD 2: THÔNG TIN LỄ CƯỚI (Dark Burgundy Card) */}
+      <section id="reception" className="px-4 mt-12 relative z-10 overflow-hidden">
+        <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
+          {/* Resized floral ornament on left edge - kept small & faint watermark z-0 to never overlap text */}
+          <TrauCauOrnament className="absolute -left-12 md:-left-16 top-1/2 -translate-y-1/2 w-20 md:w-24 h-auto z-0 pointer-events-none drop-shadow-sm opacity-25 -scale-x-100" />
+
+          <div className="relative z-10">
+            {/* Tiêu đề section: THÔNG TIN LỄ CƯỚI - Scale từ nhỏ phóng lớn dần lên ~2s kèm fade-in */}
+            <motion.p
+              initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+              className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-6 origin-center"
             >
-              <Navigation size={14} /> Chỉ đường
-            </a>
-          )}
-        </Reveal>
+              THÔNG TIN LỄ CƯỚI
+            </motion.p>
+
+            {/* Parents Information: Nhà trai / Nhà gái: ~1,3 giây, hai khối cùng lúc */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 1.3, ease: 'easeOut' }}
+              className="grid grid-cols-2 gap-3 text-xs leading-relaxed border-b border-amber-200/20 pb-5 mb-5 opacity-90"
+            >
+              <div className="pr-2 border-r border-amber-200/20 text-center">
+                <p className="uppercase tracking-widest text-[10px] text-[#e5c882] font-sans font-semibold mb-1">
+                  NHÀ TRAI
+                </p>
+                <p className="font-semibold text-amber-100">{wedding.groom.father}</p>
+                <p className="font-semibold text-amber-100">{wedding.groom.mother}</p>
+              </div>
+              <div className="pl-2 text-center">
+                <p className="uppercase tracking-widest text-[10px] text-[#e5c882] font-sans font-semibold mb-1">
+                  NHÀ GÁI
+                </p>
+                <p className="font-semibold text-amber-100">{wedding.bride.father}</p>
+                <p className="font-semibold text-amber-100">{wedding.bride.mother}</p>
+              </div>
+            </motion.div>
+
+            <motion.p
+              initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+              className="text-[10px] uppercase tracking-[0.2em] text-amber-200/80 mb-5 px-2 font-sans origin-center"
+            >
+              TRÂN TRỌNG BÁO TIN LỄ THÀNH HÔN CỦA CON CHÚNG TÔI
+            </motion.p>
+
+            {/* Full Names */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 1.0, ease: 'easeOut' }}
+              className="space-y-4"
+            >
+              <div>
+                <h3 className="serif text-3xl font-medium text-amber-100">{wedding.groom.name}</h3>
+              </div>
+
+              <p className="script text-2xl text-amber-300">&</p>
+
+              <div>
+                <h3 className="serif text-3xl font-medium text-amber-100">{wedding.bride.name}</h3>
+              </div>
+            </motion.div>
+
+            {/* Location & Time */}
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 1.0, ease: 'easeOut' }}
+              className="mt-7 pt-5 border-t border-amber-200/20"
+            >
+              <motion.p
+                initial={shouldReduceMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.8 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
+                className="text-xs uppercase tracking-[0.18em] font-sans text-amber-200 font-medium origin-center"
+              >
+                LỄ THÀNH HÔN ĐƯỢC CỬ HÀNH TẠI TƯ GIA NHÀ TRAI
+              </motion.p>
+              <p className="text-xs mt-3 text-amber-100/90 font-sans">
+                VÀO LÚC {ceremony.time} · {weekdayVi(ceremony.date).toUpperCase()}
+              </p>
+
+              <div className="flex items-center justify-center gap-3 my-3">
+                <span className="serif text-6xl text-amber-200 font-bold">{dayStr}</span>
+                <div className="text-left font-sans text-xs tracking-wider border-l border-amber-200/40 pl-3">
+                  <p className="font-bold text-amber-200">THÁNG {monthStr}</p>
+                  <p className="opacity-80">{yearStr}</p>
+                </div>
+              </div>
+
+              {wedding.lunarDate && (
+                <p className="text-[11px] italic text-amber-200/80 mt-1 font-serif">({wedding.lunarDate})</p>
+              )}
+            </motion.div>
+          </div>
+        </div>
       </section>
 
       {/* CARD 3: LỊCH TRÌNH NGÀY CƯỚI */}
-      <section id="schedule" className="px-4 mt-12 relative z-10">
-        <Reveal>
-          <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
-            <TrauCauOrnament className="absolute -right-8 -top-8 w-28 md:w-30 h-auto opacity-75 z-0 pointer-events-none" />
+      <section id="schedule" className="px-4 mt-12 relative z-10 overflow-hidden">
+        <div className="relative bg-[#450b14] text-[#FAF6F0] rounded-2xl p-6 md:p-8 shadow-2xl border border-amber-400/30 text-center overflow-hidden">
+          <TrauCauOrnament className="absolute -right-8 -top-8 w-28 md:w-30 h-auto opacity-75 z-0 pointer-events-none" />
 
-            <div className="relative z-10">
-              <p className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-8">
-                LỊCH TRÌNH NGÀY CƯỚI
-              </p>
+          <div className="relative z-10">
+            {/* Tiêu đề section: ~1,2s, không di chuyển */}
+            <motion.p
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 1.2, ease: 'easeOut' }}
+              className="tracking-[0.25em] text-xs uppercase text-[#e5c882] font-sans font-semibold mb-6"
+            >
+              LỊCH TRÌNH NGÀY CƯỚI
+            </motion.p>
 
-              {/* Timeline List */}
-              <div className="relative max-w-xs mx-auto space-y-6 text-left font-sans text-xs">
-                <div className="absolute left-[84px] top-2 bottom-2 w-px bg-amber-300/40" />
-
-                <div className="relative flex items-center gap-4">
-                  <span className="w-16 text-right font-bold text-amber-200">17:00</span>
-                  <div className="relative z-10 w-6 h-6 rounded-full bg-amber-300/20 border border-amber-300 flex items-center justify-center text-amber-200">
-                    <Users size={12} />
-                  </div>
-                  <span className="font-medium text-amber-100">Đón khách</span>
-                </div>
-
-                <div className="relative flex items-center gap-4">
-                  <span className="w-16 text-right font-bold text-amber-200">18:00</span>
-                  <div className="relative z-10 w-6 h-6 rounded-full bg-amber-300/20 border border-amber-300 flex items-center justify-center text-amber-200">
-                    <Utensils size={12} />
-                  </div>
-                  <span className="font-medium text-amber-100">Khai tiệc</span>
-                </div>
-
-                <div className="relative flex items-center gap-4">
-                  <span className="w-16 text-right font-bold text-amber-200">18:30</span>
-                  <div className="relative z-10 w-6 h-6 rounded-full bg-amber-300/20 border border-amber-300 flex items-center justify-center text-amber-200">
-                    <Heart size={12} />
-                  </div>
-                  <span className="font-medium text-amber-100">Nghi thức cưới</span>
-                </div>
-
-                <div className="relative flex items-center gap-4">
-                  <span className="w-16 text-right font-bold text-amber-200">19:00</span>
-                  <div className="relative z-10 w-6 h-6 rounded-full bg-amber-300/20 border border-amber-300 flex items-center justify-center text-amber-200">
-                    <GlassWater size={12} />
-                  </div>
-                  <span className="font-medium text-amber-100">Cắt bánh & nâng ly</span>
-                </div>
-
-                <div className="relative flex items-center gap-4">
-                  <span className="w-16 text-right font-bold text-amber-200">20:30</span>
-                  <div className="relative z-10 w-6 h-6 rounded-full bg-amber-300/20 border border-amber-300 flex items-center justify-center text-amber-200">
-                    <Sparkles size={12} />
-                  </div>
-                  <span className="font-medium text-amber-100">Kết thúc tiệc</span>
-                </div>
-              </div>
-            </div>
+            {/* Timeline (3 mốc, đối xứng quanh đường dọc ở giữa) */}
+            <Timeline events={events} />
           </div>
-        </Reveal>
+        </div>
       </section>
 
       {/* SECTION 4: SỔ LƯU BÚT & RSVP */}
-      <section id="rsvp" className="px-4 mt-12 relative z-10">
-        <Reveal>
-          <div className="relative bg-[#FBF8F2] text-[#38161b] rounded-2xl p-6 md:p-8 shadow-md border border-[#d8c8b0] overflow-hidden">
-            <TrauCauOrnament className="absolute -left-8 -bottom-6 w-28 md:w-30 h-auto opacity-75 z-0 pointer-events-none -scale-x-100" />
+      <section id="rsvp" className="px-4 mt-12 relative z-10 overflow-hidden">
+        <div className="relative bg-[#FBF8F2] text-[#38161b] rounded-2xl p-6 md:p-8 shadow-md border border-[#d8c8b0] overflow-hidden">
+          <TrauCauOrnament className="absolute -left-8 -bottom-6 w-28 md:w-30 h-auto opacity-75 z-0 pointer-events-none -scale-x-100" />
 
-            <div className="relative z-10">
-              <p className="text-center tracking-[0.25em] uppercase text-xs text-[#450b14] font-sans font-semibold mb-6">
-                SỔ LƯU BÚT
-              </p>
+          <div className="relative z-10">
+            {/* Tiêu đề section: ~1,2s, không di chuyển */}
+            <motion.p
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 1.2, ease: 'easeOut' }}
+              className="text-center tracking-[0.25em] uppercase text-xs text-[#450b14] font-sans font-semibold mb-6"
+            >
+              SỔ LƯU BÚT
+            </motion.p>
 
-            <WishForm weddingId={wedding.id} guestName={guestLabel !== 'Quý khách' ? guestLabel : ''} />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              whileInView={{ opacity: 1 }}
+              viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.9, ease: 'easeOut' }}
+            >
+              <WishForm weddingId={wedding.id} guestName={props.guest?.displayName || (guestLabel !== 'Quý khách' ? guestLabel : '')} />
 
-            {/* List of Wishes */}
-            {wishes.length > 0 && (
-              <div className="mt-8 pt-6 border-t border-[#d8c8b0]/60">
-                <p className="text-xs font-sans text-[#7a5a60] uppercase tracking-wider mb-4 text-center">
-                  Lời chúc từ người thân & bạn bè
-                </p>
-                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                  {wishes
-                    .filter((w) => w.visibility === 'visible')
-                    .map((w) => (
-                      <div key={w.id} className="bg-white p-3.5 rounded-xl border border-[#e8dcc8] shadow-sm text-xs">
-                        <p className="font-serif italic text-stone-800">“{w.message}”</p>
-                        <div className="mt-2 flex items-center justify-between text-[10px] text-[#7a5a60] font-sans">
-                          <span className="font-bold text-[#450b14]">— {w.name}</span>
-                          <span>{w.createdAt ? new Date(w.createdAt).toLocaleDateString('vi-VN') : ''}</span>
+              {/* List of Wishes */}
+              {wishes.length > 0 && (
+                <div className="mt-8 pt-6 border-t border-[#d8c8b0]/60">
+                  <p className="text-xs font-sans text-[#7a5a60] uppercase tracking-wider mb-4 text-center">
+                    Lời chúc từ người thân & bạn bè
+                  </p>
+                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                    {wishes
+                      .filter((w) => w.visibility === 'visible')
+                      .map((w) => (
+                        <div key={w.id} className="bg-white p-3.5 rounded-xl border border-[#e8dcc8] shadow-sm text-xs">
+                          <p className="font-serif italic text-stone-800">“{w.message}”</p>
+                          <div className="mt-2 flex items-center justify-between text-[10px] text-[#7a5a60] font-sans">
+                            <span className="font-bold text-[#450b14]">— {w.name}</span>
+                            <span>{w.createdAt ? new Date(w.createdAt).toLocaleDateString('vi-VN') : ''}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </motion.div>
           </div>
         </div>
-      </Reveal>
-    </section>
+      </section>
 
       {/* GIFT BOX CARD & CLOSING */}
-      <section className="mt-12 text-center px-4 relative z-10">
-        <Reveal>
-          <GiftBoxCard onOpen={onGift} />
-        </Reveal>
+      <section className="mt-12 text-center px-4 relative z-10 overflow-hidden">
+        <GiftBoxCard onOpen={onGift} />
 
-        <div className="mt-12 text-center">
+        {/* Lời cảm ơn cuối trang: ~0,8 giây, không di chuyển */}
+        <motion.div
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.8, ease: 'easeOut' }}
+          className="mt-12 text-center"
+        >
           <Heart className="mx-auto text-[#450b14]" size={20} fill="currentColor" />
           <p className="serif text-3xl text-[#450b14] mt-3">
             {wedding.groom.shortName} & {wedding.bride.shortName}
           </p>
           <p className="mt-2 text-xs font-sans text-[#7a5a60]">Hẹn gặp bạn trong ngày vui của chúng mình.</p>
-
-
-        </div>
+          <p className="mt-1 text-[11px] font-sans text-[#8c6d1e] italic">
+            Cảm ơn bạn đã luôn đồng hành và chia vui cùng chúng mình trong ngày hạnh phúc!
+          </p>
+        </motion.div>
       </section>
 
       {/* BOTTOM NAVIGATION BAR */}
@@ -549,90 +664,6 @@ function InvitationBody(
           </a>
         ))}
       </nav>
-    </div>
-  )
-}
-
-function AlbumFan({
-  photos,
-  index,
-  setIndex,
-  onOpen,
-}: {
-  photos: WeddingTemplateProps['photos']
-  index: number
-  setIndex: (n: number) => void
-  onOpen: (i: number) => void
-}) {
-  const visible = useMemo(() => {
-    const items = []
-    for (let offset = -2; offset <= 2; offset += 1) {
-      const i = (index + offset + photos.length) % photos.length
-      items.push({ photo: photos[i], i, offset })
-    }
-    return items
-  }, [index, photos])
-
-  if (!photos.length) return null
-
-  return (
-    <div className="relative h-[380px] max-w-sm mx-auto flex items-center justify-center">
-      <button
-        className="absolute left-1 top-1/2 z-30 -translate-y-1/2 bg-white/80 rounded-full p-2 text-[#450b14] shadow-md hover:bg-white"
-        onClick={() => setIndex((index - 1 + photos.length) % photos.length)}
-        aria-label="Trước"
-      >
-        <ChevronLeft size={18} />
-      </button>
-
-      {visible.map(({ photo, i, offset }) => (
-        <button
-          key={`${photo.id}-${offset}`}
-          type="button"
-          onClick={() => (offset === 0 ? onOpen(i) : setIndex(i))}
-          className="absolute origin-bottom transition-all duration-300"
-          style={{
-            width: offset === 0 ? '220px' : '150px',
-            transform: `translateX(${offset * 75}px) rotate(${offset * 7}deg) scale(${offset === 0 ? 1 : 0.85})`,
-            zIndex: 10 - Math.abs(offset),
-            opacity: Math.abs(offset) === 2 ? 0.5 : 1,
-          }}
-        >
-          <img
-            src={photo.url}
-            alt={photo.alt}
-            className={cn(
-              'w-full h-[290px] object-cover rounded-xl shadow-xl bg-stone-200',
-              offset === 0 && 'border-4 border-white ring-2 ring-amber-300/50',
-            )}
-            loading="lazy"
-          />
-        </button>
-      ))}
-
-      <button
-        className="absolute right-1 top-1/2 z-30 -translate-y-1/2 bg-white/80 rounded-full p-2 text-[#450b14] shadow-md hover:bg-white"
-        onClick={() => setIndex((index + 1) % photos.length)}
-        aria-label="Sau"
-      >
-        <ChevronRight size={18} />
-      </button>
-
-      {/* Pagination dots */}
-      <div className="absolute -bottom-4 left-0 right-0 flex justify-center gap-1.5 z-30">
-        {photos.map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => setIndex(i)}
-            className={cn(
-              'h-2 rounded-full transition-all',
-              i === index ? 'w-5 bg-[#450b14]' : 'w-2 bg-[#450b14]/30',
-            )}
-            aria-label={`Trang ${i + 1}`}
-          />
-        ))}
-      </div>
     </div>
   )
 }
@@ -680,24 +711,53 @@ function MiniCalendar({ iso }: { iso: string }) {
 function WishForm({ weddingId, guestName }: { weddingId: string; guestName?: string }) {
   const [name, setName] = useState(guestName || '')
   const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(false)
   const [done, setDone] = useState(false)
 
-  if (done) return <p className="text-center font-sans text-xs text-[#450b14] font-medium my-4">Cảm ơn bạn! Lời chúc đã được gửi.</p>
+  useEffect(() => {
+    if (guestName) {
+      setName(guestName)
+    }
+  }, [guestName])
+
+  if (done) {
+    return (
+      <div className="text-center font-sans my-4 space-y-2">
+        <p className="text-xs text-[#450b14] font-medium">✨ Cảm ơn bạn! Lời chúc đã được gửi thành công.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setDone(false)
+            setMessage('')
+          }}
+          className="text-[11px] text-[#7a5a60] underline hover:text-[#450b14]"
+        >
+          Gửi thêm lời chúc khác
+        </button>
+      </div>
+    )
+  }
 
   return (
     <form
       className="space-y-3 font-sans text-xs"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
-        storeApi.addWish({
-          id: uid('wish'),
-          weddingId,
-          name: name || 'Khách mời',
-          message,
-          visibility: 'visible',
-          createdAt: new Date().toISOString(),
-        })
-        setDone(true)
+        if (loading || !message.trim()) return
+        setLoading(true)
+        try {
+          await submitWish({
+            weddingId,
+            name: name || 'Khách mời',
+            message: message.trim(),
+          })
+          setDone(true)
+        } catch {
+          // fallback storeApi already handled in submitWish
+          setDone(true)
+        } finally {
+          setLoading(false)
+        }
       }}
     >
       <input
@@ -715,8 +775,11 @@ function WishForm({ weddingId, guestName }: { weddingId: string; guestName?: str
         onChange={(e) => setMessage(e.target.value)}
         placeholder="Nhập lời chúc*"
       />
-      <button className="w-full bg-[#450b14] text-amber-100 font-medium py-3 rounded-lg uppercase tracking-wider text-[11px] shadow-md hover:bg-[#5c101d] transition-colors">
-        Gửi lời chúc
+      <button
+        disabled={loading}
+        className="w-full bg-[#450b14] text-amber-100 font-medium py-3 rounded-lg uppercase tracking-wider text-[11px] shadow-md hover:bg-[#5c101d] transition-colors disabled:opacity-50"
+      >
+        {loading ? 'Đang gửi...' : 'Gửi lời chúc'}
       </button>
     </form>
   )

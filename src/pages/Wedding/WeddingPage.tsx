@@ -1,11 +1,16 @@
 import { useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { themes } from '../../themes'
 import { useStore } from '../../services/wedding/store'
 import { WeddingRenderer } from '../../templates/WeddingRenderer'
+import { slugifyVi } from '../../utils'
+import type { Guest } from '../../types'
 
 export function WeddingPage({ preview = false }: { preview?: boolean }) {
   const { slug, guestSlug, weddingId } = useParams()
+  const [searchParams] = useSearchParams()
+  const toParam = searchParams.get('to') || searchParams.get('guest') || searchParams.get('k')
+  const prefixParam = searchParams.get('prefix')
   const { db } = useStore()
   const wedding = weddingId
     ? db.weddings.find((w) => w.id === weddingId)
@@ -41,6 +46,46 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     )
   }
 
+  // Resolve guest: either from database by slug, or from URL ?to= / ?guest= param, or friendly slug fallback
+  let resolvedGuest: Guest | null = null
+  if (guestSlug) {
+    const matched = db.guests.find(
+      (g) =>
+        g.weddingId === wedding.id &&
+        (g.slug === guestSlug || slugifyVi(g.name) === guestSlug || slugifyVi(g.displayName) === guestSlug),
+    )
+    if (matched) {
+      resolvedGuest = matched
+    } else {
+      const decoded = decodeURIComponent(guestSlug).replace(/-/g, ' ')
+      resolvedGuest = {
+        id: `url-${guestSlug}`,
+        weddingId: wedding.id,
+        name: decoded,
+        displayName: decoded,
+        slug: guestSlug,
+        numberOfGuests: 1,
+        relationship: 'Khách quý',
+        status: 'opened',
+        createdAt: new Date().toISOString(),
+      }
+    }
+  } else if (toParam && toParam.trim()) {
+    const trimmed = toParam.trim()
+    resolvedGuest = {
+      id: `param-${slugifyVi(trimmed)}`,
+      weddingId: wedding.id,
+      name: trimmed,
+      displayName: trimmed,
+      prefix: prefixParam ? prefixParam.trim() : undefined,
+      slug: slugifyVi(trimmed),
+      numberOfGuests: 1,
+      relationship: 'Khách quý',
+      status: 'opened',
+      createdAt: new Date().toISOString(),
+    }
+  }
+
   const pack = {
     wedding,
     events: db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order),
@@ -49,19 +94,9 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
     bankAccounts: db.bankAccounts.filter((b) => b.weddingId === wedding.id),
     settings: db.settings.find((s) => s.weddingId === wedding.id)!,
-    guest: guestSlug
-      ? db.guests.find((g) => g.weddingId === wedding.id && g.slug === guestSlug) || null
-      : null,
+    guest: resolvedGuest,
     theme: themes[wedding.themeId],
     preview,
-  }
-
-  if (guestSlug && !pack.guest) {
-    return (
-      <div className="min-h-dvh grid place-items-center paper-bg">
-        <p>Không tìm thấy khách mời này.</p>
-      </div>
-    )
   }
 
   return <WeddingRenderer {...pack} />
@@ -88,8 +123,11 @@ export function HomePage() {
         Template cao cấp, quản trị nội dung, và link thiệp cá nhân hóa cho từng khách mời.
       </p>
       <div className="mt-10 flex flex-wrap justify-center gap-4">
-        <Link to="/w/minhan-ngocha" className="bg-[var(--primary)] text-[var(--surface)] px-6 py-3 text-xs tracking-[0.2em] uppercase">
+        <Link to={published[0] ? `/w/${published[0].slug}` : '/w/minhan-ngocha'} className="bg-[var(--primary)] text-[var(--surface)] px-6 py-3 text-xs tracking-[0.2em] uppercase">
           Xem thiệp demo
+        </Link>
+        <Link to="/admin/template-studio" className="bg-[#450b14] text-amber-100 border border-amber-400 px-6 py-3 text-xs tracking-[0.2em] uppercase font-bold hover:bg-[#5c101d] transition-colors shadow-sm">
+          ⚡ Quản trị Template Mẫu
         </Link>
         <Link to="/admin/login" className="border border-[var(--primary)] px-6 py-3 text-xs tracking-[0.2em] uppercase">
           Đăng nhập Admin

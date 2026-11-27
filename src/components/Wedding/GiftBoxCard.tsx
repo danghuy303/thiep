@@ -1,6 +1,8 @@
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 
 export function GiftBoxCard({ onOpen }: { onOpen: () => void }) {
+  const shouldReduceMotion = useReducedMotion()
+
   return (
     <div
       onClick={onOpen}
@@ -9,9 +11,15 @@ export function GiftBoxCard({ onOpen }: { onOpen: () => void }) {
       onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       className="cursor-pointer group inline-flex flex-col items-center justify-center p-4 transition-transform hover:scale-[1.03] select-none focus:outline-none"
     >
-      <p className="tracking-[0.25em] text-sm uppercase text-[#574312] font-serif font-bold mb-6">
+      <motion.p
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+        whileInView={{ opacity: 1 }}
+        viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+        transition={{ duration: shouldReduceMotion ? 0 : 1.2, ease: 'easeOut' }}
+        className="tracking-[0.25em] text-sm uppercase text-[#574312] font-serif font-bold mb-6"
+      >
         HỘP QUÀ MỪNG
-      </p>
+      </motion.p>
 
       {/* 3D Interactive Floating Giftbox Container */}
       <motion.div

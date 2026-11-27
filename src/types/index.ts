@@ -114,6 +114,7 @@ export interface Guest {
   name: string
   displayName: string
   slug: string
+  prefix?: string
   numberOfGuests: number
   relationship: string
   guestGroup?: string

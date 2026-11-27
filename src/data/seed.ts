@@ -100,22 +100,13 @@ export const seedDatabase = (): AppDatabase => ({
     },
   ],
   photos: [
-    unsplash('p1', 'photo-1519741497674-611481863552', true),
-    unsplash('p2', 'photo-1522673607200-164a1a0acde7'),
-    unsplash('p3', 'photo-1583939003579-730e3918a45a'),
-    unsplash('p4', 'photo-1511285560929-80b456fea0bc'),
-    unsplash('p5', 'photo-1465495976277-4387d4b0b4c6'),
-    unsplash('p6', 'photo-1520854221256-17451cc331bf'),
-    unsplash('p7', 'photo-1529636798458-92182e662485'),
-    unsplash('p8', 'photo-1591604466107-ec97de577aff'),
-    unsplash('p9', 'photo-1606800052052-a08af7148866'),
-    unsplash('p10', 'photo-1460978812857-470ed1c77af0'),
-    unsplash('p11', 'photo-1515934751635-c81c6bc9a2d8'),
-    unsplash('p12', 'photo-1529634597499-5c54d210b3ea'),
-    unsplash('p13', 'photo-1529634169505-5298a4b0f6d2'),
-    unsplash('p14', 'photo-1519225421980-715cb0215aed'),
-    unsplash('p15', 'photo-1460364156987-41c2b8f0b1c1'),
-    unsplash('p16', 'photo-1519225421980-715cb0215aed'),
+    unsplash('p1', 'photo-1511285560929-80b456fea0bc', true), // Ngang 3:2 bể bơi tiệc cưới
+    unsplash('p2', 'photo-1606800052052-a08af7148866'), // Studio nhẫn vàng
+    unsplash('p3', 'photo-1515934751635-c81c6bc9a2d8'), // Studio hoa cưới & nhẫn pastel
+    unsplash('p4', 'photo-1465495976277-4387d4b0b4c6'), // Studio tay nhẫn sáng
+    unsplash('p5', 'photo-1583939003579-730e3918a45a'), // Studio/lễ tung hoa cưới
+    unsplash('p6', 'photo-1591604466107-ec97de577aff'), // Hồ nước nắng chiều ngoài trời
+    unsplash('p7', 'photo-1520854221256-17451cc331bf'), // Vườn cây ngoài trời
   ],
   loveStories: [
     {
