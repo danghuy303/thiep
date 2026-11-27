@@ -13,7 +13,7 @@ const DEFAULT_TIMELINE = [
     isJpg: true, 
   },
   {
-    time: '09:00',
+    time: '08:30',
     title: 'Lễ Thành Hôn',
     icon: '/images/icon-le-thanh-hon.png',
     isJpg: false,

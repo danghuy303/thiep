@@ -86,18 +86,7 @@ export const seedDatabase = (): AppDatabase => ({
       order: 1,
       googleMapsUrl: 'https://maps.google.com/?q=Ho+Chi+Minh',
     },
-    {
-      id: 'ev-2',
-      weddingId: DEMO_WEDDING_ID,
-      title: 'Tiệc cưới',
-      date: '2026-01-03',
-      time: '18:00',
-      address: 'Trung Tâm Hội Nghị White Palace, 194 Hoàng Văn Thụ, Phú Nhuận',
-      description: 'Đón khách 17:30 · Khai tiệc 18:00',
-      icon: 'cheers',
-      order: 2,
-      googleMapsUrl: 'https://maps.google.com/?q=White+Palace+Hoang+Van+Thu',
-    },
+   
   ],
   photos: [
     unsplash('p1', 'photo-1511285560929-80b456fea0bc', true), // Ngang 3:2 bể bơi tiệc cưới

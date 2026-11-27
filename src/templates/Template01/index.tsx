@@ -341,15 +341,15 @@ function InvitationBody(
               )}
 
               <div className="flex justify-center gap-6 text-xs mt-4 pt-3 border-t border-amber-200/20 font-sans">
-                <div>
+                {/* <div>
                   <p className="text-[10px] uppercase text-[#e5c882] opacity-80">ĐÓN KHÁCH</p>
-                  <p className="font-semibold text-amber-100">17:30</p>
+                  <p className="font-semibold text-amber-100">15:30</p>
                 </div>
                 <div className="w-px bg-amber-200/20" />
                 <div>
                   <p className="text-[10px] uppercase text-[#e5c882] opacity-80">KHAI TIỆC</p>
                   <p className="font-semibold text-amber-100">{reception.time}</p>
-                </div>
+                </div> */}
               </div>
             </motion.div>
 
@@ -536,14 +536,15 @@ function InvitationBody(
                 LỄ THÀNH HÔN ĐƯỢC CỬ HÀNH TẠI TƯ GIA NHÀ TRAI
               </motion.p>
               <p className="text-xs mt-3 text-amber-100/90 font-sans">
-                VÀO LÚC {ceremony.time} · {weekdayVi(ceremony.date).toUpperCase()}
+                {/* VÀO LÚC {ceremony.time} · {weekdayVi(ceremony.date).toUpperCase()} */}
+                VÀO LÚC 08:30 · CHỦ NHẬT
               </p>
 
               <div className="flex items-center justify-center gap-3 my-3">
-                <span className="serif text-6xl text-amber-200 font-bold">{dayStr}</span>
+                <span className="serif text-6xl text-amber-200 font-bold">17</span>
                 <div className="text-left font-sans text-xs tracking-wider border-l border-amber-200/40 pl-3">
-                  <p className="font-bold text-amber-200">THÁNG {monthStr}</p>
-                  <p className="opacity-80">{yearStr}</p>
+                  <p className="font-bold text-amber-200">THÁNG 01</p>
+                  <p className="opacity-80">2027</p>
                 </div>
               </div>
 
