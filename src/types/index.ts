@@ -182,6 +182,18 @@ export interface AppDatabase {
   settings: WeddingSettings[]
 }
 
+export interface WeddingPack {
+  wedding: Wedding
+  events: WeddingEvent[]
+  photos: Photo[]
+  loveStory: LoveStoryItem[]
+  guests: Guest[]
+  rsvps: Rsvp[]
+  wishes: Wish[]
+  bankAccounts: BankAccount[]
+  settings: WeddingSettings
+}
+
 export interface WeddingTemplateProps {
   wedding: Wedding
   guest?: Guest | null

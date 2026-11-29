@@ -25,7 +25,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { templateOptions, themes } from '../../themes'
-import { compressImage } from '../../services/storage/StorageService'
+import { compressImage, uploadImageToCloud } from '../../services/storage/StorageService'
 import { storeApi, useStore } from '../../services/wedding/store'
 import type { BankAccount, Photo, ThemeId, Wedding, WeddingSettings } from '../../types'
 import { formatBytes, slugifyVi, uid } from '../../utils'
@@ -169,10 +169,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       const added: Photo[] = []
       for (const file of fileArr) {
         const compressed = await compressImage(file)
+        // Upload lên Supabase Storage nếu có cấu hình, fallback về base64
+        const finalUrl = await uploadImageToCloud(compressed.dataUrl, file.name, wedding.id)
         added.push({
           id: uid('photo'),
           weddingId: wedding.id,
-          url: compressed.dataUrl,
+          url: finalUrl,
           alt: file.name.replace(/\.[^/.]+$/, ''),
           width: compressed.width,
           height: compressed.height,
@@ -747,6 +749,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 value={draftWedding.heroImage || draftWedding.coverImage}
                 onChange={(url) => setDraftWedding({ ...draftWedding, heroImage: url, coverImage: url })}
                 badge="Rất quan trọng"
+                weddingId={wedding.id}
               />
 
               {/* 2. ẢNH BÌA CHÍNH (HERO / COVER) */}
@@ -756,6 +759,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 value={draftWedding.coverImage || draftWedding.heroImage}
                 onChange={(url) => setDraftWedding({ ...draftWedding, coverImage: url })}
                 badge="Cover thiệp"
+                weddingId={wedding.id}
               />
 
               {/* 3. MÃ QR MỪNG CƯỚI */}
@@ -765,6 +769,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 value={bank.qrImage || ''}
                 onChange={(url) => setBank({ ...bank, qrImage: url })}
                 badge="Hộp mừng cưới"
+                weddingId={wedding.id}
               />
 
               {/* 4. AVATAR CHÚ RỂ */}
@@ -773,6 +778,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 description="Ảnh chân dung đại diện chú rể trên thiệp"
                 value={draftWedding.groom.avatar || ''}
                 onChange={(url) => setDraftWedding({ ...draftWedding, groom: { ...draftWedding.groom, avatar: url } })}
+                weddingId={wedding.id}
               />
 
               {/* 5. AVATAR CÔ DÂU */}
@@ -781,6 +787,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 description="Ảnh chân dung đại diện cô dâu trên thiệp"
                 value={draftWedding.bride.avatar || ''}
                 onChange={(url) => setDraftWedding({ ...draftWedding, bride: { ...draftWedding.bride, avatar: url } })}
+                weddingId={wedding.id}
               />
             </div>
           </section>
@@ -1216,12 +1223,14 @@ function SingleImageUploader({
   value,
   onChange,
   badge,
+  weddingId,
 }: {
   title: string
   description: string
   value: string
   onChange: (url: string) => void
   badge?: string
+  weddingId?: string
 }) {
   const [loading, setLoading] = useState(false)
 
@@ -1229,7 +1238,11 @@ function SingleImageUploader({
     setLoading(true)
     try {
       const compressed = await compressImage(file, 1600, 0.8)
-      onChange(compressed.dataUrl)
+      // Upload lên Supabase Storage nếu có weddingId và cấu hình cloud
+      const finalUrl = weddingId
+        ? await uploadImageToCloud(compressed.dataUrl, file.name, weddingId)
+        : compressed.dataUrl
+      onChange(finalUrl)
     } finally {
       setLoading(false)
     }
@@ -1270,7 +1283,7 @@ function SingleImageUploader({
           )}
           {loading && (
             <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-white text-xs font-semibold">
-              <RefreshCw className="animate-spin mr-1.5" size={16} /> Đang nén ảnh...
+              <RefreshCw className="animate-spin mr-1.5" size={16} /> Đang upload ảnh...
             </div>
           )}
         </div>
@@ -1293,7 +1306,7 @@ function SingleImageUploader({
         <input
           className="w-full border border-stone-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#450b14]"
           placeholder="Hoặc dán link ảnh URL..."
-          value={value.startsWith('data:') ? '[Đã nén & lưu ảnh từ máy tính]' : value}
+          value={value.startsWith('data:') ? '[Ảnh base64 - đang chờ lưu]' : value}
           onChange={(e) => onChange(e.target.value)}
         />
       </div>

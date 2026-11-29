@@ -19,6 +19,7 @@
     "vite": "^8.3.0"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "framer-motion": "^13.4.4",
     "lucide-react": "^1.48.0",
     "papaparse": "^5.7.0",

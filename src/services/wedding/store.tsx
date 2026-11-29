@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type {
   AppDatabase,
   BankAccount,
@@ -8,12 +8,14 @@ import type {
   Rsvp,
   Wedding,
   WeddingEvent,
+  WeddingPack,
   WeddingSettings,
   Wish,
 } from '../../types'
 import { seedDatabase } from '../../data/seed'
 import { slugifyVi, uid } from '../../utils'
 import { authService, type Session } from '../auth/authService'
+import { syncService } from '../supabase/syncService'
 
 const DB_KEY = 'wi_db_v2'
 
@@ -75,10 +77,42 @@ function mutate(recipe: (current: AppDatabase) => AppDatabase) {
   emit()
 }
 
+function triggerCloudSync(weddingId?: string) {
+  if (!syncService.isConfigured()) return
+  setTimeout(() => {
+    if (weddingId) {
+      const pack = storeApi.pack(weddingId)
+      if (pack) {
+        syncService.pushWedding(pack).catch((err) => console.warn('Cloud sync error:', err))
+      }
+    } else {
+      syncService.pushAll(db).catch((err) => console.warn('Cloud push all error:', err))
+    }
+  }, 200)
+}
+
 export const storeApi = {
+  applyPack(pack: WeddingPack) {
+    mutate((d) => {
+      const wId = pack.wedding.id
+      return {
+        ...d,
+        weddings: [pack.wedding, ...d.weddings.filter((w) => w.id !== wId && w.slug !== pack.wedding.slug)],
+        settings: pack.settings ? [pack.settings, ...d.settings.filter((s) => s.weddingId !== wId)] : d.settings,
+        events: [...d.events.filter((e) => e.weddingId !== wId), ...(pack.events || [])],
+        photos: [...d.photos.filter((p) => p.weddingId !== wId), ...(pack.photos || [])],
+        loveStories: [...d.loveStories.filter((s) => s.weddingId !== wId), ...(pack.loveStory || [])],
+        bankAccounts: [...d.bankAccounts.filter((b) => b.weddingId !== wId), ...(pack.bankAccounts || [])],
+        guests: [...d.guests.filter((g) => g.weddingId !== wId), ...(pack.guests || [])],
+        rsvps: [...d.rsvps.filter((r) => r.weddingId !== wId), ...(pack.rsvps || [])],
+        wishes: [...d.wishes.filter((w) => w.weddingId !== wId), ...(pack.wishes || [])],
+      }
+    })
+  },
   reset() {
     db = seedDatabase()
     emit()
+    triggerCloudSync()
   },
   login(email: string, password: string): Session {
     const user = db.users.find((u) => u.email === email && u.password === password)
@@ -116,6 +150,7 @@ export const storeApi = {
       ...d,
       weddings: d.weddings.map((w) => (w.id === wedding.id ? { ...wedding, updatedAt: new Date().toISOString() } : w)),
     }))
+    triggerCloudSync(wedding.id)
   },
   createWedding(ownerId: string, payload: Partial<Wedding>) {
     const id = uid('wedding')
@@ -187,24 +222,28 @@ export const storeApi = {
       ...d,
       events: [...d.events.filter((e) => e.weddingId !== weddingId), ...events],
     }))
+    triggerCloudSync(weddingId)
   },
   saveStories(weddingId: string, stories: LoveStoryItem[]) {
     mutate((d) => ({
       ...d,
       loveStories: [...d.loveStories.filter((s) => s.weddingId !== weddingId), ...stories],
     }))
+    triggerCloudSync(weddingId)
   },
   savePhotos(weddingId: string, photos: Photo[]) {
     mutate((d) => ({
       ...d,
       photos: [...d.photos.filter((p) => p.weddingId !== weddingId), ...photos],
     }))
+    triggerCloudSync(weddingId)
   },
   saveBanks(weddingId: string, banks: BankAccount[]) {
     mutate((d) => ({
       ...d,
       bankAccounts: [...d.bankAccounts.filter((b) => b.weddingId !== weddingId), ...banks],
     }))
+    triggerCloudSync(weddingId)
   },
   batchUpdateTemplate(
     weddingId: string,
@@ -250,6 +289,7 @@ export const storeApi = {
         settings: nextSettings,
       }
     })
+    triggerCloudSync(weddingId)
   },
   upsertGuest(guest: Guest) {
     mutate((d) => {
@@ -333,6 +373,20 @@ const StoreContext = createContext({ db, api: storeApi })
 export function StoreProvider({ children }: { children: ReactNode }) {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot)
   const value = useMemo(() => ({ db: current, api: storeApi }), [current])
+
+  // Khởi tạo bridge cho syncService để có thể applyPack khi pull từ cloud
+  useEffect(() => {
+    syncService.initStoreBridge({
+      applyPack: storeApi.applyPack.bind(storeApi),
+      pack: storeApi.pack.bind(storeApi),
+    })
+
+    // Auto-pull dữ liệu từ Supabase khi khởi động (đồng bộ thiết bị mới)
+    if (syncService.isConfigured()) {
+      syncService.pullAll().catch((err) => console.warn('Auto-pull lỗi:', err))
+    }
+  }, [])
+
   return createElement(StoreContext.Provider, { value }, children)
 }
 
