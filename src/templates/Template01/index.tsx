@@ -240,6 +240,13 @@ function InvitationBody(
   const monthStr = (dateObj.getMonth() + 1).toString().padStart(2, '0')
   const yearStr = dateObj.getFullYear()
 
+  // Ceremony date breakdown
+  const ceremonyDateObj = new Date(`${ceremony.date || wedding.weddingDate}T00:00:00`)
+  const cDayStr = ceremonyDateObj.getDate().toString().padStart(2, '0')
+  const cMonthStr = (ceremonyDateObj.getMonth() + 1).toString().padStart(2, '0')
+  const cYearStr = ceremonyDateObj.getFullYear()
+  const cWeekday = weekdayVi(ceremony.date || wedding.weddingDate).toUpperCase()
+
   // Google Calendar URL Generator
   const generateGoogleCalendarUrl = () => {
     const title = encodeURIComponent(`Đám cưới ${wedding.groom.shortName} & ${wedding.bride.shortName}`)
@@ -532,15 +539,14 @@ function InvitationBody(
                 LỄ THÀNH HÔN ĐƯỢC CỬ HÀNH TẠI TƯ GIA NHÀ TRAI
               </motion.p>
               <p className="text-xs mt-3 text-amber-100/90 font-sans">
-                {/* VÀO LÚC {ceremony.time} · {weekdayVi(ceremony.date).toUpperCase()} */}
-                VÀO LÚC 08:30 · CHỦ NHẬT
+                VÀO LÚC {ceremony.time || '09:00'} · {cWeekday}
               </p>
 
               <div className="flex items-center justify-center gap-3 my-3">
-                <span className="serif text-6xl text-amber-200 font-bold">17</span>
+                <span className="serif text-6xl text-amber-200 font-bold">{cDayStr}</span>
                 <div className="text-left font-sans text-xs tracking-wider border-l border-amber-200/40 pl-3">
-                  <p className="font-bold text-amber-200">THÁNG 01</p>
-                  <p className="opacity-80">2027</p>
+                  <p className="font-bold text-amber-200">THÁNG {cMonthStr}</p>
+                  <p className="opacity-80">{cYearStr}</p>
                 </div>
               </div>
 
