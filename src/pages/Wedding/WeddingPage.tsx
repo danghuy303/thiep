@@ -37,9 +37,9 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     }
   }, [searchParams])
 
-  const wedding = weddingId
+  const wedding = (weddingId
     ? db.weddings.find((w) => w.id === weddingId)
-    : db.weddings.find((w) => w.slug === slug)
+    : db.weddings.find((w) => w.slug === slug)) || db.weddings[0]
 
   // 2. Auto-pull từ Supabase nếu không tìm thấy thiệp trong localStorage
   useEffect(() => {
@@ -141,11 +141,23 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
       resolvedGuest = matched
     } else {
       const decoded = decodeURIComponent(guestSlug).replace(/-/g, ' ')
+      let formatted = decoded
+        .split(' ')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ')
+      // Tự động chuyển các tiền tố xưng hô phổ biến sang tiếng Việt có dấu chuẩn đẹp
+      formatted = formatted
+        .replace(/^Ban\b/i, 'Bạn')
+        .replace(/^Bac\b/i, 'Bác')
+        .replace(/^Chu\b/i, 'Chú')
+        .replace(/^Co\b/i, 'Cô')
+        .replace(/^Thay\b/i, 'Thầy')
+
       resolvedGuest = {
         id: `url-${guestSlug}`,
         weddingId: wedding.id,
-        name: decoded,
-        displayName: decoded,
+        name: formatted,
+        displayName: formatted,
         slug: guestSlug,
         numberOfGuests: 1,
         relationship: 'Khách quý',
