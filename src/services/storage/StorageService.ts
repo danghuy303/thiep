@@ -2,8 +2,8 @@ import { supabase, isSupabaseConfigured } from '../supabase/client'
 
 export async function compressImage(
   file: File,
-  maxSize = 1600,
-  quality = 0.78
+  maxSize = 1200,
+  quality = 0.72
 ): Promise<{
   dataUrl: string
   width: number
@@ -11,17 +11,39 @@ export async function compressImage(
   bytes: number
   name: string
 }> {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height))
-  const width = Math.round(bitmap.width * scale)
-  const height = Math.round(bitmap.height * scale)
+  let bitmap: ImageBitmap | HTMLImageElement
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    // Fallback cho trình duyệt di động hoặc định dạng không hỗ trợ ImageBitmap trực tiếp
+    bitmap = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = reject
+      img.src = URL.createObjectURL(file)
+    })
+  }
+
+  const origWidth = bitmap.width || (bitmap as any).naturalWidth || 800
+  const origHeight = bitmap.height || (bitmap as any).naturalHeight || 600
+
+  const scale = Math.min(1, maxSize / Math.max(origWidth, origHeight))
+  const width = Math.round(origWidth * scale)
+  const height = Math.round(origHeight * scale)
+
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Không thể nén ảnh')
-  ctx.drawImage(bitmap, 0, 0, width, height)
-  const dataUrl = canvas.toDataURL('image/webp', quality)
+
+  ctx.drawImage(bitmap as any, 0, 0, width, height)
+
+  // Thử xuất webp; nếu thiết bị không hỗ trợ thì xuất jpeg
+  let dataUrl = canvas.toDataURL('image/webp', quality)
+  if (!dataUrl.startsWith('data:image/webp')) {
+    dataUrl = canvas.toDataURL('image/jpeg', quality)
+  }
   const bytes = Math.round((dataUrl.length * 3) / 4)
   return { dataUrl, width, height, bytes, name: file.name }
 }

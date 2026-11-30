@@ -12,19 +12,142 @@ import type {
   WeddingSettings,
   Wish,
 } from '../../types'
-import { seedDatabase } from '../../data/seed'
 import { slugifyVi, uid } from '../../utils'
 import { authService, type Session } from '../auth/authService'
 import { syncService } from '../supabase/syncService'
 
-const DB_KEY = 'wi_db_v2'
+const DB_KEY = 'wi_db_v4'
+
+export function createCleanDatabase(): AppDatabase {
+  const weddingId = 'wedding-clean'
+  const today = new Date().toISOString().slice(0, 10)
+  return {
+    users: [
+      {
+        id: 'user-admin',
+        email: 'admin@demo.com',
+        name: 'Quản trị viên',
+        password: 'admin',
+      },
+    ],
+    weddings: [
+      {
+        id: weddingId,
+        ownerId: 'user-admin',
+        slug: 'chu-re-co-dau',
+        groom: {
+          name: 'Chú Rể',
+          shortName: 'Chú Rể',
+          birthDate: '',
+          father: '',
+          mother: '',
+          family: '',
+          avatar: '',
+          showBirthDate: false,
+          showFamily: false,
+        },
+        bride: {
+          name: 'Cô Dâu',
+          shortName: 'Cô Dâu',
+          birthDate: '',
+          father: '',
+          mother: '',
+          family: '',
+          avatar: '',
+          showBirthDate: false,
+          showFamily: false,
+        },
+        weddingDate: today,
+        weddingTime: '18:00',
+        lunarDate: '',
+        heroImage: '',
+        coverImage: '',
+        description: 'Trân trọng kính mời bạn đến chung vui trong ngày hạnh phúc của chúng mình.',
+        venueName: 'Trung Tâm Tiệc Cưới',
+        venueAddress: 'Địa chỉ tiệc cưới',
+        googleMapsUrl: '',
+        facebook: '',
+        instagram: '',
+        templateId: 'template-01',
+        themeId: 'burgundy',
+        fontPreset: 'serif',
+        layoutPreset: 'editorial',
+        albumLayout: 'editorial',
+        status: 'PUBLISHED',
+        showOrnaments: true,
+        musicEnabled: true,
+        musicAutoplay: true,
+        musicVolume: 0.35,
+        musicUrl: '/music/vay-cuoi.mp3',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    events: [
+      {
+        id: 'ev-1',
+        weddingId,
+        title: 'Lễ Thành Hôn',
+        date: today,
+        time: '09:00',
+        address: 'Tư gia',
+        description: 'Lễ thành hôn trang trọng tại tư gia.',
+        icon: 'home',
+        order: 1,
+      },
+      {
+        id: 'ev-2',
+        weddingId,
+        title: 'Tiệc Cưới',
+        date: today,
+        time: '18:00',
+        address: 'Trung Tâm Tiệc Cưới',
+        description: 'Tiệc cưới thân mật cùng gia đình và bạn bè.',
+        icon: 'party',
+        order: 2,
+      },
+    ],
+    photos: [],
+    loveStories: [],
+    bankAccounts: [
+      {
+        id: 'b1',
+        weddingId,
+        bankName: 'MB Bank',
+        accountName: 'CHÚ RỂ / CÔ DÂU',
+        accountNumber: '',
+        qrImage: '',
+        forPerson: 'both',
+      },
+    ],
+    guests: [],
+    rsvps: [],
+    wishes: [],
+    settings: [
+      {
+        weddingId,
+        coverTitle: 'Trân trọng kính mời',
+        invitationPrefix: 'Kính mời',
+        defaultGuestLabel: 'Vợ chồng bạn chung',
+        shareMessageTemplate:
+          '💌 {groom} & {bride} trân trọng kính mời {guest} đến chung vui trong ngày trọng đại {date}. Thiệp mời: {url}',
+        seoTitle: 'Thiệp cưới online',
+        seoDescription: 'Trân trọng kính mời quý khách đến chung vui cùng gia đình chúng tôi.',
+      },
+    ],
+  }
+}
 
 function loadDb(): AppDatabase {
   const raw = localStorage.getItem(DB_KEY)
   if (!raw) {
-    const seed = seedDatabase()
-    localStorage.setItem(DB_KEY, JSON.stringify(seed))
-    return seed
+    const clean = createCleanDatabase()
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(clean))
+    } catch (e) {
+      console.warn('Lưu khởi tạo db thất bại:', e)
+    }
+    return clean
   }
   try {
     const data = JSON.parse(raw) as AppDatabase
@@ -40,18 +163,14 @@ function loadDb(): AppDatabase {
           }
         })
       }
-      // Đảm bảo ảnh cưới không bị lỗi 404 và theo layout album mới
-      const hasBrokenPhoto = data.photos?.some((p) => p.url.includes('photo-1522673607200-164a1a0acde7'))
-      if (!data.photos || data.photos.length === 0 || hasBrokenPhoto) {
-        data.photos = seedDatabase().photos
-      }
-      localStorage.setItem(DB_KEY, JSON.stringify(data))
     }
     return data
   } catch {
-    const seed = seedDatabase()
-    localStorage.setItem(DB_KEY, JSON.stringify(seed))
-    return seed
+    const clean = createCleanDatabase()
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(clean))
+    } catch {}
+    return clean
   }
 }
 
@@ -62,33 +181,7 @@ function emit() {
   try {
     localStorage.setItem(DB_KEY, JSON.stringify(db))
   } catch (err) {
-    // localStorage quota exceeded - thử loại bỏ ảnh base64 lớn trước khi lưu
-    console.warn('localStorage lưu thất bại, thử giảm dung lượng:', err)
-    try {
-      const lite = {
-        ...db,
-        photos: db.photos.map((p) => ({
-          ...p,
-          // Giữ URL cloud, nhưng thay base64 quá lớn bằng placeholder
-          url: p.url.startsWith('data:') && p.url.length > 50000
-            ? '/hero-wedding.jpg'
-            : p.url,
-        })),
-        weddings: db.weddings.map((w) => ({
-          ...w,
-          heroImage: w.heroImage?.startsWith('data:') && w.heroImage.length > 50000
-            ? '/hero-wedding.jpg'
-            : w.heroImage,
-          coverImage: w.coverImage?.startsWith('data:') && w.coverImage.length > 50000
-            ? '/hero-wedding.jpg'
-            : w.coverImage,
-        })),
-      }
-      localStorage.setItem(DB_KEY, JSON.stringify(lite))
-      console.warn('localStorage: đã lưu phiên bản giảm dung lượng (ảnh base64 lớn bị loại bỏ)')
-    } catch {
-      console.error('localStorage hoàn toàn không thể lưu - vui lòng cấu hình Supabase để lưu ảnh lên cloud')
-    }
+    console.warn('Cảnh báo: localStorage đã đầy dung lượng. Hãy cấu hình Supabase để lưu ảnh vĩnh viễn trên Cloud:', err)
   }
   listeners.forEach((l) => l())
 }
@@ -140,7 +233,12 @@ export const storeApi = {
     })
   },
   reset() {
-    db = seedDatabase()
+    db = createCleanDatabase()
+    emit()
+    triggerCloudSync()
+  },
+  resetClean() {
+    db = createCleanDatabase()
     emit()
     triggerCloudSync()
   },

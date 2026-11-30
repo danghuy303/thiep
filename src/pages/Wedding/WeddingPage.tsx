@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { themes } from '../../themes'
-import { useStore } from '../../services/wedding/store'
+import { storeApi, useStore } from '../../services/wedding/store'
 import { WeddingRenderer } from '../../templates/WeddingRenderer'
-import { slugifyVi } from '../../utils'
+import { slugifyVi, unpackFromUrlSafe } from '../../utils'
 import { syncService } from '../../services/supabase/syncService'
-import type { Guest } from '../../types'
+import type { Guest, WeddingPack } from '../../types'
 
 export function WeddingPage({ preview = false }: { preview?: boolean }) {
   const { slug, guestSlug, weddingId } = useParams()
@@ -16,11 +16,32 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
   const [cloudLoading, setCloudLoading] = useState(false)
   const [cloudAttempted, setCloudAttempted] = useState(false)
 
+  // 1. Kiểm tra nếu link chứa gói dữ liệu nén (#share=... hoặc ?share=...)
+  useEffect(() => {
+    const hash = window.location.hash
+    let shareStr = searchParams.get('share')
+    if (!shareStr && hash.includes('share=')) {
+      const match = hash.match(/share=([^&]+)/)
+      if (match) shareStr = match[1]
+    }
+
+    if (shareStr) {
+      unpackFromUrlSafe<WeddingPack>(shareStr).then((pack) => {
+        if (pack && pack.wedding) {
+          storeApi.applyPack(pack)
+          // Xóa hash dài trên thanh địa chỉ để link trông ngắn gọn, sạch đẹp
+          const cleanUrl = window.location.pathname
+          window.history.replaceState(null, '', cleanUrl)
+        }
+      })
+    }
+  }, [searchParams])
+
   const wedding = weddingId
     ? db.weddings.find((w) => w.id === weddingId)
     : db.weddings.find((w) => w.slug === slug)
 
-  // Auto-pull từ Supabase nếu không tìm thấy thiệp trong localStorage
+  // 2. Auto-pull từ Supabase nếu không tìm thấy thiệp trong localStorage
   useEffect(() => {
     if (wedding || cloudAttempted) return
     const lookupKey = slug || weddingId
@@ -71,8 +92,28 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
 
   if (!wedding) {
     return (
-      <div className="min-h-dvh grid place-items-center paper-bg">
-        <p>Không tìm thấy thiệp cưới.</p>
+      <div className="min-h-dvh grid place-items-center paper-bg px-6 text-center">
+        <div className="max-w-md bg-white p-8 rounded-2xl shadow-sm border border-stone-200">
+          <p className="text-4xl mb-3">💌</p>
+          <h2 className="serif text-2xl text-[#450b14] font-bold">Không tìm thấy thiệp cưới</h2>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Đường link này chưa có dữ liệu trên thiết bị của bạn hoặc chưa được đồng bộ lên Cloud Database.
+          </p>
+          <div className="mt-6 flex flex-col gap-2">
+            <Link
+              to="/"
+              className="bg-[#450b14] text-amber-100 px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold hover:bg-[#5c101d] transition-colors"
+            >
+              Về trang chủ xem danh sách thiệp
+            </Link>
+            <Link
+              to="/admin/template-studio"
+              className="border border-[#450b14] text-[#450b14] px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold hover:bg-stone-50 transition-colors"
+            >
+              Vào quản trị Template Studio
+            </Link>
+          </div>
+        </div>
       </div>
     )
   }

@@ -3,7 +3,6 @@ import {
   Calendar,
   Copy,
   Heart,
-  Home,
   MapPin,
   Music2,
   Navigation,
@@ -22,15 +21,6 @@ import { TrauCauOrnament } from '../../components/Wedding/TrauCauOrnament'
 import { GiftBoxCard } from '../../components/Wedding/GiftBoxCard'
 import { Timeline } from '../../components/Wedding/Timeline'
 import { fetchOnlineWishes, submitWish } from '../../services/wedding/wishService'
-
-const nav = [
-  { id: 'home', label: 'Home' },
-  { id: 'ceremony', label: 'Lễ Cưới' },
-  { id: 'album', label: 'ALBUM' },
-  { id: 'reception', label: 'Tiệc Cưới' },
-  { id: 'schedule', label: 'Lịch Trình' },
-  { id: 'rsvp', label: 'Sổ Bút' },
-]
 
 /**
  * Faint Architectural Cathedral Line Art Background
@@ -658,19 +648,6 @@ function InvitationBody(
           </p>
         </motion.div>
       </section>
-
-      {/* BOTTOM NAVIGATION BAR */}
-      <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex gap-1 rounded-full bg-[#450b14]/90 backdrop-blur-md text-amber-100 px-3 py-2 shadow-2xl border border-amber-300/30 max-w-[92vw] overflow-x-auto">
-        {nav.map((item) => (
-          <a
-            key={item.id}
-            href={`#${item.id}`}
-            className="px-2 py-1 text-[10px] font-sans tracking-widest uppercase hover:text-amber-300 transition-colors whitespace-nowrap"
-          >
-            {item.id === 'home' ? <Home size={14} className="inline" /> : item.label}
-          </a>
-        ))}
-      </nav>
     </div>
   )
 }

@@ -23,13 +23,19 @@ import {
   Star,
   FileDown,
   Layers,
+  Share2,
+  Cloud,
+  AlertCircle,
+  Check,
 } from 'lucide-react'
 import { templateOptions, themes } from '../../themes'
 import { compressImage, uploadImageToCloud } from '../../services/storage/StorageService'
 import { storeApi, useStore } from '../../services/wedding/store'
 import type { BankAccount, Photo, ThemeId, Wedding, WeddingSettings } from '../../types'
-import { formatBytes, slugifyVi, uid } from '../../utils'
+import { formatBytes, packToUrlSafe, slugifyVi, uid } from '../../utils'
 import { WeddingRenderer } from '../../templates/WeddingRenderer'
+import { getSupabaseCredentials, isSupabaseConfigured, saveSupabaseCredentials } from '../../services/supabase/client'
+import { syncService } from '../../services/supabase/syncService'
 
 // Danh sách bài hát đám cưới mẫu chất lượng
 const PRESET_SONGS = [
@@ -125,12 +131,99 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'desktop'>('mobile')
   const [uploadingCount, setUploadingCount] = useState(0)
 
+  // Cloud Sync Modal & Share Link States
+  const [cloudModalOpen, setCloudModalOpen] = useState(false)
+  const [supabaseUrlInput, setSupabaseUrlInput] = useState(getSupabaseCredentials().url)
+  const [supabaseKeyInput, setSupabaseKeyInput] = useState(getSupabaseCredentials().key)
+  const [syncingCloud, setSyncingCloud] = useState(false)
+  const [copyingLink, setCopyingLink] = useState(false)
+
   // File import ref
   const importFileRef = useRef<HTMLInputElement>(null)
 
   const triggerToast = (msg: string) => {
     setSaveToast(msg)
     setTimeout(() => setSaveToast(null), 3500)
+  }
+
+  // Sao chép link chia sẻ tức thì có mã hóa toàn bộ dữ liệu (Mọi thiết bị đều mở được không cần database)
+  const handleCopyShareLink = async () => {
+    setCopyingLink(true)
+    try {
+      const existingEvents = db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order)
+      const pack = {
+        wedding: draftWedding,
+        photos,
+        bankAccounts: [bank],
+        events: existingEvents,
+        settings,
+        loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
+        guests: [],
+        rsvps: [],
+        wishes: [],
+      }
+      const encoded = await packToUrlSafe(pack)
+      const shareUrl = `${window.location.origin}/w/${draftWedding.slug}#share=${encoded}`
+      await navigator.clipboard.writeText(shareUrl)
+      triggerToast('✓ ĐÃ SAO CHÉP LINK CHIA SẺ! Gửi link này cho bạn bè, mở trên mọi điện thoại & máy tính đều hiển thị thiệp ngay lập tức!')
+    } catch (err) {
+      console.error('Lỗi copy link chia sẻ:', err)
+      triggerToast('❌ Không thể tạo link chia sẻ.')
+    } finally {
+      setCopyingLink(false)
+    }
+  }
+
+  // Kết nối và đồng bộ Supabase Cloud
+  const handleSaveSupabase = async () => {
+    saveSupabaseCredentials(supabaseUrlInput, supabaseKeyInput)
+    if (!isSupabaseConfigured()) {
+      triggerToast('⚠️ Vui lòng nhập đúng Project URL và Anon Key của Supabase.')
+      return
+    }
+
+    setSyncingCloud(true)
+    try {
+      const existingEvents = db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order)
+      const pack = {
+        wedding: draftWedding,
+        photos,
+        bankAccounts: [bank],
+        events: existingEvents,
+        settings,
+        loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
+        guests: db.guests.filter((g) => g.weddingId === wedding.id),
+        rsvps: db.rsvps.filter((r) => r.weddingId === wedding.id),
+        wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
+      }
+      const ok = await syncService.pushWedding(pack)
+      if (ok) {
+        triggerToast('✓ Đã kết nối và đẩy toàn bộ dữ liệu thiệp cưới lên Cloud Supabase thành công!')
+        setCloudModalOpen(false)
+      } else {
+        triggerToast('❌ Kết nối Supabase thất bại. Vui lòng kiểm tra lại URL, Key và bảng wedding_snapshots.')
+      }
+    } catch (e) {
+      triggerToast('❌ Có lỗi xảy ra khi đẩy dữ liệu lên Supabase.')
+    } finally {
+      setSyncingCloud(false)
+    }
+  }
+
+  // Xóa sạch dữ liệu mẫu cũ để bắt đầu tạo thiệp mới từ đầu (Yêu cầu 3)
+  const handleResetClean = () => {
+    if (
+      !window.confirm(
+        '⚠️ BẠN CÓ CHẮC MUỐN XÓA SẠCH TOÀN BỘ DỮ LIỆU CŨ?\n\nTất cả thông tin demo và ảnh mẫu sẽ được dọn sạch để bạn thiết lập thiệp cưới mới từ đầu.'
+      )
+    ) {
+      return
+    }
+    storeApi.resetClean()
+    triggerToast('✓ Đã xóa sạch dữ liệu cũ! Đang làm mới trang...')
+    setTimeout(() => {
+      window.location.reload()
+    }, 600)
   }
 
   // Lưu toàn bộ dữ liệu mẫu cùng 1 lúc
@@ -420,36 +513,62 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
           {/* Quick Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5">
             <button
+              onClick={handleCopyShareLink}
+              disabled={copyingLink}
+              className="bg-amber-400 hover:bg-amber-300 text-[#450b14] font-bold px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all ring-2 ring-amber-300/40"
+              title="Sao chép đường link đặc biệt chứa toàn bộ dữ liệu thiệp để gửi cho khách, mở trên mọi điện thoại đều xem được ngay 100%"
+            >
+              <Share2 size={15} /> {copyingLink ? 'Đang tạo link...' : '🔗 Copy Link Chia Sẻ (Xem Mọi Máy)'}
+            </button>
+            <button
+              onClick={() => setCloudModalOpen(true)}
+              className={`${
+                isSupabaseConfigured()
+                  ? 'bg-emerald-700/80 hover:bg-emerald-600 text-white border-emerald-400/50'
+                  : 'bg-amber-700/80 hover:bg-amber-600 text-amber-100 border-amber-400/40'
+              } border px-3.5 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase flex items-center gap-1.5 transition-all shadow-sm`}
+              title="Cấu hình kết nối Supabase Cloud để lưu trữ online tập trung"
+            >
+              <Cloud size={15} /> {isSupabaseConfigured() ? '☁️ Cloud: Đã kết nối' : '☁️ Cấu hình Cloud'}
+            </button>
+            <button
               onClick={() => setPreviewOpen(true)}
-              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase flex items-center gap-1.5 transition-all"
+              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase flex items-center gap-1.5 transition-all"
             >
               <Eye size={15} /> Xem trước
             </button>
             <Link
               to={`/w/${draftWedding.slug}`}
               target="_blank"
-              className="bg-amber-200 hover:bg-amber-100 text-[#450b14] px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase flex items-center gap-1.5 shadow-sm transition-all"
+              className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3.5 py-2.5 rounded-xl text-xs font-semibold tracking-wider uppercase flex items-center gap-1.5 transition-all"
             >
               <ExternalLink size={15} /> Link Public
             </Link>
             <button
               onClick={handleSaveAll}
-              className="bg-amber-400 hover:bg-amber-300 text-[#450b14] font-bold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all ring-2 ring-amber-300/40"
+              className="bg-stone-900 hover:bg-black text-amber-200 border border-amber-400/40 font-bold px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all"
             >
               <Save size={15} /> Lưu Template
             </button>
           </div>
         </div>
 
-        {/* Toolbar Secondary: Export / Import / Preset / Switch Wedding */}
+        {/* Toolbar Secondary: Export / Import / Reset Clean / Preset */}
         <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleResetClean}
+              className="bg-red-950/60 hover:bg-red-900 text-red-200 border border-red-700/50 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors font-medium"
+              title="Xóa toàn bộ dữ liệu mẫu demo để tạo thiệp mới sạch sẽ từ đầu"
+            >
+              <Trash2 size={14} /> Xóa sạch dữ liệu & Tạo thiệp mới
+            </button>
             <button
               onClick={handleExportTemplate}
               className="bg-white/10 hover:bg-white/20 text-amber-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors"
               title="Xuất dữ liệu template ra file JSON để lưu trữ hoặc chia sẻ"
             >
-              <FileDown size={14} /> Xuất file Template JSON
+              <FileDown size={14} /> Xuất file JSON
             </button>
             <label className="cursor-pointer bg-white/10 hover:bg-white/20 text-amber-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors">
               <FolderUp size={14} /> Nhập từ file JSON
@@ -467,10 +586,10 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
             </label>
             <button
               onClick={handleResetToPreset}
-              className="bg-white/10 hover:bg-white/20 text-amber-100 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors"
-              title="Nạp lại bộ dữ liệu đám cưới chuẩn Việt Nam mẫu"
+              className="bg-white/10 hover:bg-white/20 text-stone-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors"
+              title="Nạp lại bộ dữ liệu đám cưới chuẩn Việt Nam mẫu nếu cần tham khảo"
             >
-              <RefreshCw size={14} /> Nạp Preset Mẫu Chuẩn
+              <RefreshCw size={14} /> Nạp Mẫu Demo
             </button>
           </div>
 
@@ -769,7 +888,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="🖼️ Ảnh Bìa Chính (Cover Image)"
                 description="Ảnh bìa toàn màn hình và hình ảnh đại diện khi share link"
                 value={draftWedding.coverImage || draftWedding.heroImage}
-                onChange={(url) => setDraftWedding({ ...draftWedding, coverImage: url })}
+                onChange={(url) => setDraftWedding({ ...draftWedding, coverImage: url, heroImage: draftWedding.heroImage || url })}
                 badge="Cover thiệp"
                 weddingId={wedding.id}
               />
@@ -1190,6 +1309,113 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
           </div>
         </div>
       )}
+
+      {/* ============================================================ */}
+      {/* CLOUD DATABASE (SUPABASE) CONFIG MODAL */}
+      {/* ============================================================ */}
+      {cloudModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
+            {/* Header */}
+            <div className="bg-[#450b14] text-white p-5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Cloud size={20} className="text-amber-300" />
+                <h3 className="serif text-xl font-bold text-amber-50">Cấu hình Supabase Cloud Sync</h3>
+              </div>
+              <button
+                onClick={() => setCloudModalOpen(false)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-4 text-sm text-stone-700">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
+                <AlertCircle size={18} className="text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Đồng bộ tự động sang mọi thiết bị:</p>
+                  <p className="mt-0.5 text-stone-600">
+                    Khi kết nối với Supabase, thiệp cưới của bạn sẽ được lưu online. Bất kỳ ai mở link thiệp từ điện thoại hay máy tính khác đều xem được ngay lập tức!
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
+                  1. Supabase Project URL
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://your-project.supabase.co"
+                  value={supabaseUrlInput}
+                  onChange={(e) => setSupabaseUrlInput(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3.5 py-2 text-xs bg-stone-50 outline-none focus:border-[#450b14] focus:bg-white transition-all font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
+                  2. Supabase Anon Key (Public API Key)
+                </label>
+                <input
+                  type="password"
+                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+                  value={supabaseKeyInput}
+                  onChange={(e) => setSupabaseKeyInput(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3.5 py-2 text-xs bg-stone-50 outline-none focus:border-[#450b14] focus:bg-white transition-all font-mono"
+                />
+              </div>
+
+              <div className="bg-stone-50 p-3 rounded-xl border border-stone-200 text-xs text-stone-500">
+                <p className="font-semibold text-stone-700">Cách lấy thông tin trong 1 phút:</p>
+                <ol className="list-decimal pl-4 mt-1 space-y-0.5">
+                  <li>Vào <strong>supabase.com</strong> tạo một Project mới (miễn phí).</li>
+                  <li>Vào <strong>Project Settings → API</strong> để copy <strong>Project URL</strong> và <strong>anon key</strong>.</li>
+                  <li>Chạy toàn bộ mã trong file <code>supabase/schema.sql</code> tại mục <strong>SQL Editor</strong> trên Supabase.</li>
+                </ol>
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="bg-stone-100 px-6 py-4 border-t flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  saveSupabaseCredentials('', '')
+                  setSupabaseUrlInput('')
+                  setSupabaseKeyInput('')
+                  triggerToast('✓ Đã ngắt kết nối Supabase Cloud.')
+                  setCloudModalOpen(false)
+                }}
+                className="text-xs text-red-600 hover:underline"
+              >
+                Ngắt kết nối
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCloudModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-stone-600 hover:bg-stone-200 transition-colors"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSupabase}
+                  disabled={syncingCloud}
+                  className="bg-[#450b14] hover:bg-[#5c101d] text-amber-100 font-bold px-5 py-2 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all"
+                >
+                  {syncingCloud ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                  {syncingCloud ? 'Đang đẩy dữ liệu...' : 'Lưu & Đẩy Lên Cloud Ngay'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -1249,7 +1475,7 @@ function SingleImageUploader({
   const handleFile = async (file: File) => {
     setLoading(true)
     try {
-      const compressed = await compressImage(file, 1600, 0.8)
+      const compressed = await compressImage(file, 1200, 0.72)
       // Upload lên Supabase Storage nếu có weddingId và cấu hình cloud
       const finalUrl = weddingId
         ? await uploadImageToCloud(compressed.dataUrl, file.name, weddingId)

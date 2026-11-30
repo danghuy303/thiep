@@ -107,3 +107,62 @@ export function getDirectAudioUrl(url?: string): string {
 
   return u
 }
+
+/**
+ * Nén gói dữ liệu thiệp cưới thành chuỗi mã hóa an toàn cho URL (URL-safe)
+ * Giúp chia sẻ thiệp trực tiếp sang máy khác mà không cần cấu hình server.
+ */
+export async function packToUrlSafe(data: unknown): Promise<string> {
+  const json = JSON.stringify(data)
+  try {
+    if (typeof CompressionStream !== 'undefined') {
+      const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))
+      const buffer = await new Response(stream).arrayBuffer()
+      const bytes = new Uint8Array(buffer)
+      let binary = ''
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i])
+      }
+      return 'gz.' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    }
+  } catch (e) {
+    console.warn('Gzip compression fallback:', e)
+  }
+  // Fallback base64
+  return 'b64.' + btoa(encodeURIComponent(json)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/**
+ * Giải nén chuỗi URL-safe trở lại thành dữ liệu thiệp cưới JSON
+ */
+export async function unpackFromUrlSafe<T = any>(str: string): Promise<T | null> {
+  try {
+    if (str.startsWith('gz.')) {
+      const clean = str.slice(3).replace(/-/g, '+').replace(/_/g, '/')
+      const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4)
+      const binary = atob(padded)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i)
+      }
+      if (typeof DecompressionStream !== 'undefined') {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+        const text = await new Response(stream).text()
+        return JSON.parse(text)
+      }
+    } else if (str.startsWith('b64.')) {
+      const clean = str.slice(4).replace(/-/g, '+').replace(/_/g, '/')
+      const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4)
+      const decoded = decodeURIComponent(atob(padded))
+      return JSON.parse(decoded)
+    } else {
+      const clean = str.replace(/-/g, '+').replace(/_/g, '/')
+      const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4)
+      const decoded = decodeURIComponent(atob(padded))
+      return JSON.parse(decoded)
+    }
+  } catch (e) {
+    console.warn('Giải nén dữ liệu URL thất bại:', e)
+  }
+  return null
+}
