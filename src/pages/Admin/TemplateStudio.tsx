@@ -149,6 +149,13 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       return e
     })
 
+    // Kiểm tra nếu có ảnh base64 lớn và chưa cấu hình Supabase
+    const hasLargeBase64 = [
+      draftWedding.heroImage,
+      draftWedding.coverImage,
+      ...photos.map((p) => p.url),
+    ].some((url) => url?.startsWith('data:') && url.length > 50000)
+
     storeApi.batchUpdateTemplate(wedding.id, {
       wedding: draftWedding,
       photos,
@@ -156,7 +163,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       events: nextEvents.length > 0 ? nextEvents : undefined,
       settings,
     })
-    triggerToast('✓ Đã lưu toàn bộ thông tin & ảnh mẫu thiệp thành công!')
+
+    if (hasLargeBase64) {
+      triggerToast('⚠️ Đã lưu! Nhưng ảnh đang lưu dạng base64 cục bộ. Hãy cấu hình Supabase để ảnh đồng bộ giữa các thiết bị.')
+    } else {
+      triggerToast('✓ Đã lưu toàn bộ thông tin & ảnh mẫu thiệp thành công!')
+    }
   }
 
   // Upload nhiều ảnh vào Album cùng lúc
@@ -1242,7 +1254,14 @@ function SingleImageUploader({
       const finalUrl = weddingId
         ? await uploadImageToCloud(compressed.dataUrl, file.name, weddingId)
         : compressed.dataUrl
+
+      // Cảnh báo nếu ảnh vẫn là base64 (không upload được lên cloud)
+      if (finalUrl.startsWith('data:') && finalUrl.length > 50000) {
+        console.warn('⚠️ Ảnh đang lưu dạng base64 (dung lượng lớn). Cấu hình Supabase để ảnh được lưu lên cloud và đồng bộ tốt hơn.')
+      }
       onChange(finalUrl)
+    } catch (err) {
+      console.error('Lỗi xử lý ảnh:', err)
     } finally {
       setLoading(false)
     }

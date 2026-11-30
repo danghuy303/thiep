@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { themes } from '../../themes'
 import { useStore } from '../../services/wedding/store'
 import { WeddingRenderer } from '../../templates/WeddingRenderer'
 import { slugifyVi } from '../../utils'
+import { syncService } from '../../services/supabase/syncService'
 import type { Guest } from '../../types'
 
 export function WeddingPage({ preview = false }: { preview?: boolean }) {
@@ -12,9 +13,39 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
   const toParam = searchParams.get('to') || searchParams.get('guest') || searchParams.get('k')
   const prefixParam = searchParams.get('prefix')
   const { db } = useStore()
+  const [cloudLoading, setCloudLoading] = useState(false)
+  const [cloudAttempted, setCloudAttempted] = useState(false)
+
   const wedding = weddingId
     ? db.weddings.find((w) => w.id === weddingId)
     : db.weddings.find((w) => w.slug === slug)
+
+  // Auto-pull từ Supabase nếu không tìm thấy thiệp trong localStorage
+  useEffect(() => {
+    if (wedding || cloudAttempted) return
+    const lookupKey = slug || weddingId
+    if (!lookupKey) return
+    if (!syncService.isConfigured()) {
+      setCloudAttempted(true)
+      return
+    }
+
+    setCloudLoading(true)
+    syncService
+      .pullWedding(lookupKey)
+      .then((found) => {
+        if (!found) {
+          // Thử pullAll để đồng bộ toàn bộ
+          return syncService.pullAll()
+        }
+        return found
+      })
+      .catch((err) => console.warn('Cloud pull lỗi:', err))
+      .finally(() => {
+        setCloudLoading(false)
+        setCloudAttempted(true)
+      })
+  }, [wedding, slug, weddingId, cloudAttempted])
 
   useEffect(() => {
     if (!wedding) return
@@ -26,6 +57,17 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     setMeta('og:description', desc, 'property')
     setMeta('og:image', wedding.heroImage, 'property')
   }, [wedding, db.settings])
+
+  if (cloudLoading) {
+    return (
+      <div className="min-h-dvh grid place-items-center paper-bg">
+        <div className="text-center">
+          <div className="animate-spin inline-block w-8 h-8 border-4 border-[var(--primary)] border-t-transparent rounded-full mb-4"></div>
+          <p className="text-sm text-[var(--muted)]">Đang tải thiệp cưới...</p>
+        </div>
+      </div>
+    )
+  }
 
   if (!wedding) {
     return (
@@ -114,6 +156,21 @@ function setMeta(name: string, content: string, attr: 'name' | 'property' = 'nam
 
 export function HomePage() {
   const { db } = useStore()
+  const [cloudPulled, setCloudPulled] = useState(false)
+
+  // Auto-pull tất cả thiệp từ Supabase khi mở trang chủ (đồng bộ thiết bị)
+  useEffect(() => {
+    if (cloudPulled) return
+    if (!syncService.isConfigured()) {
+      setCloudPulled(true)
+      return
+    }
+    syncService
+      .pullAll()
+      .catch((err) => console.warn('HomePage pullAll lỗi:', err))
+      .finally(() => setCloudPulled(true))
+  }, [cloudPulled])
+
   const published = db.weddings.filter((w) => w.status === 'PUBLISHED')
   return (
     <div className="min-h-dvh paper-bg px-6 py-16 text-center">

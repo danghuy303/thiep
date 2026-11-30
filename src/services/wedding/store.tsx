@@ -59,7 +59,37 @@ let db = loadDb()
 const listeners = new Set<() => void>()
 
 function emit() {
-  localStorage.setItem(DB_KEY, JSON.stringify(db))
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(db))
+  } catch (err) {
+    // localStorage quota exceeded - thử loại bỏ ảnh base64 lớn trước khi lưu
+    console.warn('localStorage lưu thất bại, thử giảm dung lượng:', err)
+    try {
+      const lite = {
+        ...db,
+        photos: db.photos.map((p) => ({
+          ...p,
+          // Giữ URL cloud, nhưng thay base64 quá lớn bằng placeholder
+          url: p.url.startsWith('data:') && p.url.length > 50000
+            ? '/hero-wedding.jpg'
+            : p.url,
+        })),
+        weddings: db.weddings.map((w) => ({
+          ...w,
+          heroImage: w.heroImage?.startsWith('data:') && w.heroImage.length > 50000
+            ? '/hero-wedding.jpg'
+            : w.heroImage,
+          coverImage: w.coverImage?.startsWith('data:') && w.coverImage.length > 50000
+            ? '/hero-wedding.jpg'
+            : w.coverImage,
+        })),
+      }
+      localStorage.setItem(DB_KEY, JSON.stringify(lite))
+      console.warn('localStorage: đã lưu phiên bản giảm dung lượng (ảnh base64 lớn bị loại bỏ)')
+    } catch {
+      console.error('localStorage hoàn toàn không thể lưu - vui lòng cấu hình Supabase để lưu ảnh lên cloud')
+    }
+  }
   listeners.forEach((l) => l())
 }
 
