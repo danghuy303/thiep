@@ -44,13 +44,9 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
       : undefined
   const wedding = matchedWedding || db.weddings[0]
 
-  // 2. Luôn đồng bộ bản mới nhất từ Supabase khi mở thiệp (kể cả khi đã có cache trong localStorage)
+  // 2. Luôn đồng bộ bản mới nhất từ Supabase hoặc /api/wedding khi mở thiệp
   useEffect(() => {
     if (preview || cloudAttempted) return
-    if (!syncService.isConfigured()) {
-      setCloudAttempted(true)
-      return
-    }
 
     const lookupKey = slug || weddingId
     if (!matchedWedding) {
@@ -215,13 +211,9 @@ export function HomePage() {
   const { db } = useStore()
   const [cloudPulled, setCloudPulled] = useState(false)
 
-  // Auto-pull tất cả thiệp từ Supabase khi mở trang chủ (đồng bộ thiết bị)
+  // Auto-pull tất cả thiệp từ Supabase hoặc /api/wedding khi mở trang chủ
   useEffect(() => {
     if (cloudPulled) return
-    if (!syncService.isConfigured()) {
-      setCloudPulled(true)
-      return
-    }
     syncService
       .pullAll()
       .catch((err) => console.warn('HomePage pullAll lỗi:', err))

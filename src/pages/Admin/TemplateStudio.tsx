@@ -274,42 +274,29 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       settings,
     })
 
-    if (isSupabaseConfigured()) {
-      setSyncingCloud(true)
-      try {
-        const pack = {
-          wedding: updatedWedding,
-          photos,
-          bankAccounts: [bank],
-          events: nextEvents,
-          settings,
-          loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
-          guests: db.guests.filter((g) => g.weddingId === wedding.id),
-          rsvps: db.rsvps.filter((r) => r.weddingId === wedding.id),
-          wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
-        }
-        const ok = await syncService.pushWedding(pack)
-        if (ok) {
-          triggerToast('✓ Đã lưu & đồng bộ bản mới nhất lên Supabase thành công!')
-        } else {
-          triggerToast('❌ Đã lưu cục bộ nhưng đồng bộ Supabase thất bại. Kiểm tra lại kết nối Supabase!')
-        }
-      } finally {
-        setSyncingCloud(false)
+    setSyncingCloud(true)
+    try {
+      const pack = {
+        wedding: updatedWedding,
+        photos,
+        bankAccounts: [bank],
+        events: nextEvents,
+        settings,
+        loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
+        guests: db.guests.filter((g) => g.weddingId === wedding.id),
+        rsvps: db.rsvps.filter((r) => r.weddingId === wedding.id),
+        wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
       }
-      return
-    }
-
-    const hasLargeBase64 = [
-      updatedWedding.heroImage,
-      updatedWedding.coverImage,
-      ...photos.map((p) => p.url),
-    ].some((url) => url?.startsWith('data:') && url.length > 50000)
-
-    if (hasLargeBase64) {
-      triggerToast('⚠️ Đã lưu cục bộ! Chưa cấu hình Supabase nên máy khác sẽ chưa thấy ảnh mới.')
-    } else {
-      triggerToast('✓ Đã lưu toàn bộ thông tin & ảnh mẫu thiệp thành công!')
+      const res = await syncService.pushWeddingWithStatus(pack)
+      if (res.ok && res.persistent) {
+        triggerToast(`✓ Đã lưu & đồng bộ bản mới nhất lên Cloud (${res.backend || 'API'}) thành công!`)
+      } else if (res.ok && !res.persistent) {
+        triggerToast('⚠️ Đã lưu lên API tạm thời. Hãy gắn Upstash KV / Vercel Blob / Supabase trên Vercel để lưu vĩnh viễn!')
+      } else {
+        triggerToast('⚠️ Đã lưu cục bộ! Không kết nối được API lưu trữ từ xa.')
+      }
+    } finally {
+      setSyncingCloud(false)
     }
   }
 

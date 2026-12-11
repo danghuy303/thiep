@@ -299,7 +299,6 @@ function touchWedding(weddings: Wedding[], weddingId: string): Wedding[] {
 }
 
 function triggerCloudSync(weddingId?: string) {
-  if (!syncService.isConfigured()) return
   const key = weddingId || '__all__'
   const existingTimer = pendingSyncTimers.get(key)
   if (existingTimer) clearTimeout(existingTimer)
@@ -311,7 +310,7 @@ function triggerCloudSync(weddingId?: string) {
       if (pack) {
         syncService.pushWedding(pack).catch((err) => console.warn('Cloud sync error:', err))
       }
-    } else {
+    } else if (syncService.isConfigured()) {
       syncService.pushAll(db).catch((err) => console.warn('Cloud push all error:', err))
     }
   }, 250)
@@ -633,10 +632,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pack: storeApi.pack.bind(storeApi),
     })
 
-    // Auto-pull dữ liệu từ Supabase khi khởi động (đồng bộ thiết bị mới)
-    if (syncService.isConfigured()) {
-      syncService.pullAll().catch((err) => console.warn('Auto-pull lỗi:', err))
-    }
+    // Auto-pull dữ liệu từ Supabase hoặc /api/wedding khi khởi động (đồng bộ thiết bị mới)
+    syncService.pullAll().catch((err) => console.warn('Auto-pull lỗi:', err))
   }, [])
 
   return createElement(StoreContext.Provider, { value }, children)

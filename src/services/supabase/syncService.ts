@@ -119,11 +119,61 @@ export const syncService = {
     return isSupabaseConfigured()
   },
 
+  async pushToApi(pack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string }> {
+    try {
+      const res = await fetch('/api/wedding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pack }),
+      })
+      if (!res.ok) return { ok: false, persistent: false }
+      const json = await res.json()
+      return {
+        ok: Boolean(json?.ok),
+        persistent: Boolean(json?.persistent),
+        backend: json?.backend,
+      }
+    } catch {
+      return { ok: false, persistent: false }
+    }
+  },
+
+  async pullFromApi(slugOrId?: string): Promise<boolean> {
+    if (!storeBridge) return false
+    try {
+      const url = slugOrId ? `/api/wedding?slug=${encodeURIComponent(slugOrId)}` : '/api/wedding'
+      const res = await fetch(url, { cache: 'no-store' })
+      if (!res.ok) return false
+      const json = await res.json()
+      const packs: WeddingPack[] = json?.packs || []
+      if (packs.length === 0) return false
+      for (const pack of packs) {
+        if (pack?.wedding && shouldApplyCloudPack(pack)) {
+          storeBridge.applyPack(pack)
+        }
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  async pushWeddingWithStatus(rawPack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string }> {
+    if (supabase && isSupabaseConfigured()) {
+      const ok = await this.pushWedding(rawPack)
+      return { ok, persistent: ok, backend: 'supabase' }
+    }
+    return this.pushToApi(rawPack)
+  },
+
   /**
-   * Push a single wedding and its full data to Supabase
+   * Push a single wedding and its full data to Supabase (and /api/wedding fallback)
    */
   async pushWedding(rawPack: WeddingPack): Promise<boolean> {
-    if (!supabase || !isSupabaseConfigured()) return false
+    if (!supabase || !isSupabaseConfigured()) {
+      const apiRes = await this.pushToApi(rawPack)
+      return apiRes.ok
+    }
 
     try {
       const { pack: cloudPack, changed } = await ensureCloudImages(rawPack)
@@ -311,6 +361,9 @@ export const syncService = {
         syncChildTableIds('guests', wedding.id, (guests || []).map((g) => g.id)),
       ])
 
+      // Also mirror to /api/wedding (non-blocking)
+      void this.pushToApi(pack)
+
       return true
     } catch (err) {
       console.error('Lỗi đẩy dữ liệu lên Supabase:', err)
@@ -319,10 +372,13 @@ export const syncService = {
   },
 
   /**
-   * Pull a single wedding by slug or ID from Supabase and sync into local Store
+   * Pull a single wedding by slug or ID from Supabase or /api/wedding and sync into local Store
    */
   async pullWedding(slugOrId: string): Promise<boolean> {
-    if (!supabase || !isSupabaseConfigured() || !storeBridge) return false
+    if (!storeBridge) return false
+    if (!supabase || !isSupabaseConfigured()) {
+      return this.pullFromApi(slugOrId)
+    }
 
     try {
       // Look up snapshot first
@@ -494,10 +550,13 @@ export const syncService = {
   },
 
   /**
-   * Pull all weddings from Supabase into local store
+   * Pull all weddings from Supabase or /api/wedding into local store
    */
   async pullAll(): Promise<boolean> {
-    if (!supabase || !isSupabaseConfigured() || !storeBridge) return false
+    if (!storeBridge) return false
+    if (!supabase || !isSupabaseConfigured()) {
+      return this.pullFromApi()
+    }
 
     try {
       const { data: snapshots } = await supabase
@@ -522,10 +581,10 @@ export const syncService = {
         }
         return true
       }
-      return false
+      return await this.pullFromApi()
     } catch (err) {
       console.warn('Lỗi pullAll từ Supabase:', err)
-      return false
+      return this.pullFromApi()
     }
   },
 
