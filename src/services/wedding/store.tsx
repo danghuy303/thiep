@@ -291,9 +291,21 @@ function mutate(recipe: (current: AppDatabase) => AppDatabase) {
   emit()
 }
 
+const pendingSyncTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function touchWedding(weddings: Wedding[], weddingId: string): Wedding[] {
+  const now = new Date().toISOString()
+  return weddings.map((w) => (w.id === weddingId ? { ...w, updatedAt: now } : w))
+}
+
 function triggerCloudSync(weddingId?: string) {
   if (!syncService.isConfigured()) return
-  setTimeout(() => {
+  const key = weddingId || '__all__'
+  const existingTimer = pendingSyncTimers.get(key)
+  if (existingTimer) clearTimeout(existingTimer)
+
+  const timer = setTimeout(() => {
+    pendingSyncTimers.delete(key)
     if (weddingId) {
       const pack = storeApi.pack(weddingId)
       if (pack) {
@@ -302,7 +314,8 @@ function triggerCloudSync(weddingId?: string) {
     } else {
       syncService.pushAll(db).catch((err) => console.warn('Cloud push all error:', err))
     }
-  }, 200)
+  }, 250)
+  pendingSyncTimers.set(key, timer)
 }
 
 export const storeApi = {
@@ -428,17 +441,21 @@ export const storeApi = {
       weddings: [...d.weddings, wedding],
       settings: [...d.settings, settings],
     }))
+    triggerCloudSync(wedding.id)
     return wedding
   },
   saveSettings(settings: WeddingSettings) {
     mutate((d) => ({
       ...d,
+      weddings: touchWedding(d.weddings, settings.weddingId),
       settings: d.settings.map((s) => (s.weddingId === settings.weddingId ? settings : s)),
     }))
+    triggerCloudSync(settings.weddingId)
   },
   saveEvents(weddingId: string, events: WeddingEvent[]) {
     mutate((d) => ({
       ...d,
+      weddings: touchWedding(d.weddings, weddingId),
       events: [...d.events.filter((e) => e.weddingId !== weddingId), ...events],
     }))
     triggerCloudSync(weddingId)
@@ -446,6 +463,7 @@ export const storeApi = {
   saveStories(weddingId: string, stories: LoveStoryItem[]) {
     mutate((d) => ({
       ...d,
+      weddings: touchWedding(d.weddings, weddingId),
       loveStories: [...d.loveStories.filter((s) => s.weddingId !== weddingId), ...stories],
     }))
     triggerCloudSync(weddingId)
@@ -453,6 +471,7 @@ export const storeApi = {
   savePhotos(weddingId: string, photos: Photo[]) {
     mutate((d) => ({
       ...d,
+      weddings: touchWedding(d.weddings, weddingId),
       photos: [...d.photos.filter((p) => p.weddingId !== weddingId), ...photos],
     }))
     triggerCloudSync(weddingId)
@@ -460,6 +479,7 @@ export const storeApi = {
   saveBanks(weddingId: string, banks: BankAccount[]) {
     mutate((d) => ({
       ...d,
+      weddings: touchWedding(d.weddings, weddingId),
       bankAccounts: [...d.bankAccounts.filter((b) => b.weddingId !== weddingId), ...banks],
     }))
     triggerCloudSync(weddingId)
@@ -515,12 +535,20 @@ export const storeApi = {
       const exists = d.guests.some((g) => g.id === guest.id)
       return {
         ...d,
+        weddings: touchWedding(d.weddings, guest.weddingId),
         guests: exists ? d.guests.map((g) => (g.id === guest.id ? guest : g)) : [...d.guests, guest],
       }
     })
+    triggerCloudSync(guest.weddingId)
   },
   deleteGuest(id: string) {
-    mutate((d) => ({ ...d, guests: d.guests.filter((g) => g.id !== id) }))
+    const target = db.guests.find((g) => g.id === id)
+    mutate((d) => ({
+      ...d,
+      weddings: target ? touchWedding(d.weddings, target.weddingId) : d.weddings,
+      guests: d.guests.filter((g) => g.id !== id),
+    }))
+    if (target) triggerCloudSync(target.weddingId)
   },
   importGuests(
     weddingId: string,
@@ -544,7 +572,12 @@ export const storeApi = {
         createdAt: new Date().toISOString(),
       }
     })
-    mutate((d) => ({ ...d, guests: [...d.guests, ...created] }))
+    mutate((d) => ({
+      ...d,
+      weddings: touchWedding(d.weddings, weddingId),
+      guests: [...d.guests, ...created],
+    }))
+    triggerCloudSync(weddingId)
     return created
   },
   addRsvp(rsvp: Rsvp) {

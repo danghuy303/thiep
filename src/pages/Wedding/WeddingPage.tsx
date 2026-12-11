@@ -37,36 +37,40 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     }
   }, [searchParams])
 
-  const wedding = (weddingId
+  const matchedWedding = weddingId
     ? db.weddings.find((w) => w.id === weddingId)
-    : db.weddings.find((w) => w.slug === slug)) || db.weddings[0]
+    : slug
+      ? db.weddings.find((w) => w.slug === slug)
+      : undefined
+  const wedding = matchedWedding || db.weddings[0]
 
-  // 2. Auto-pull từ Supabase nếu không tìm thấy thiệp trong localStorage
+  // 2. Luôn đồng bộ bản mới nhất từ Supabase khi mở thiệp (kể cả khi đã có cache trong localStorage)
   useEffect(() => {
-    if (wedding || cloudAttempted) return
-    const lookupKey = slug || weddingId
-    if (!lookupKey) return
+    if (preview || cloudAttempted) return
     if (!syncService.isConfigured()) {
       setCloudAttempted(true)
       return
     }
 
-    setCloudLoading(true)
-    syncService
-      .pullWedding(lookupKey)
-      .then((found) => {
-        if (!found) {
-          // Thử pullAll để đồng bộ toàn bộ
-          return syncService.pullAll()
-        }
-        return found
-      })
+    const lookupKey = slug || weddingId
+    if (!matchedWedding) {
+      setCloudLoading(true)
+    }
+
+    const pullPromise = lookupKey
+      ? syncService.pullWedding(lookupKey).then((found) => {
+          if (!found) return syncService.pullAll()
+          return found
+        })
+      : syncService.pullAll()
+
+    pullPromise
       .catch((err) => console.warn('Cloud pull lỗi:', err))
       .finally(() => {
         setCloudLoading(false)
         setCloudAttempted(true)
       })
-  }, [wedding, slug, weddingId, cloudAttempted])
+  }, [preview, matchedWedding, slug, weddingId, cloudAttempted])
 
   useEffect(() => {
     if (!wedding) return

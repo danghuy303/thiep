@@ -1,4 +1,4 @@
-import { useState, useRef, useId } from 'react'
+import { useState, useRef, useId, useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Upload,
@@ -121,6 +121,24 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       '💌 {groom} & {bride} trân trọng kính mời {guest} đến chung vui trong ngày trọng đại {date}. Thiệp mời: {url}',
   }
   const [settings, setSettings] = useState<WeddingSettings>(existingSettings)
+
+  // Tự động đồng bộ state cục bộ khi Supabase pull về phiên bản mới hơn
+  const lastSyncedRef = useRef<string>(wedding.updatedAt || '')
+  useEffect(() => {
+    if (wedding.updatedAt && wedding.updatedAt !== lastSyncedRef.current) {
+      const incomingTime = new Date(wedding.updatedAt).getTime()
+      const currentTime = lastSyncedRef.current ? new Date(lastSyncedRef.current).getTime() : 0
+      if (incomingTime > currentTime) {
+        lastSyncedRef.current = wedding.updatedAt
+        setDraftWedding(wedding)
+        setPhotos(db.photos.filter((p) => p.weddingId === wedding.id).sort((a, b) => a.order - b.order))
+        const latestBank = db.bankAccounts.find((b) => b.weddingId === wedding.id)
+        if (latestBank) setBank(latestBank)
+        const latestSettings = db.settings.find((s) => s.weddingId === wedding.id)
+        if (latestSettings) setSettings(latestSettings)
+      }
+    }
+  }, [wedding, db.photos, db.bankAccounts, db.settings])
 
   // Tabs
   const [activeTab, setActiveTab] = useState<'all' | 'info' | 'key-images' | 'album' | 'design'>('all')
@@ -878,7 +896,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="💌 Ảnh Phong Bì (Save The Date)"
                 description="Hiển thị nhô ra khi khách mở phong bao thiệp cưới"
                 value={draftWedding.heroImage || draftWedding.coverImage}
-                onChange={(url) => setDraftWedding({ ...draftWedding, heroImage: url, coverImage: url })}
+                onChange={(url) => {
+                  const next = { ...draftWedding, heroImage: url, coverImage: url }
+                  setDraftWedding(next)
+                  storeApi.saveWedding(next)
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Ảnh Phong Bì & đồng bộ Supabase!' : '✓ Đã cập nhật Ảnh Phong Bì!')
+                }}
                 badge="Rất quan trọng"
                 weddingId={wedding.id}
               />
@@ -888,7 +911,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="🖼️ Ảnh Bìa Chính (Cover Image)"
                 description="Ảnh bìa toàn màn hình và hình ảnh đại diện khi share link"
                 value={draftWedding.coverImage || draftWedding.heroImage}
-                onChange={(url) => setDraftWedding({ ...draftWedding, coverImage: url, heroImage: draftWedding.heroImage || url })}
+                onChange={(url) => {
+                  const next = { ...draftWedding, coverImage: url, heroImage: draftWedding.heroImage || url }
+                  setDraftWedding(next)
+                  storeApi.saveWedding(next)
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Ảnh Bìa & đồng bộ Supabase!' : '✓ Đã cập nhật Ảnh Bìa!')
+                }}
                 badge="Cover thiệp"
                 weddingId={wedding.id}
               />
@@ -898,7 +926,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="💳 Mã QR Mừng Cưới"
                 description="Mã QR VietQR để khách tiện quét chuyển khoản mừng cưới"
                 value={bank.qrImage || ''}
-                onChange={(url) => setBank({ ...bank, qrImage: url })}
+                onChange={(url) => {
+                  const nextBank = { ...bank, qrImage: url }
+                  setBank(nextBank)
+                  storeApi.saveBanks(wedding.id, [nextBank])
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Mã QR & đồng bộ Supabase!' : '✓ Đã cập nhật Mã QR!')
+                }}
                 badge="Hộp mừng cưới"
                 weddingId={wedding.id}
               />
@@ -908,7 +941,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="🤵 Avatar Chú Rể"
                 description="Ảnh chân dung đại diện chú rể trên thiệp"
                 value={draftWedding.groom.avatar || ''}
-                onChange={(url) => setDraftWedding({ ...draftWedding, groom: { ...draftWedding.groom, avatar: url } })}
+                onChange={(url) => {
+                  const next = { ...draftWedding, groom: { ...draftWedding.groom, avatar: url } }
+                  setDraftWedding(next)
+                  storeApi.saveWedding(next)
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Avatar Chú Rể & đồng bộ Supabase!' : '✓ Đã cập nhật Avatar Chú Rể!')
+                }}
                 weddingId={wedding.id}
               />
 
@@ -917,7 +955,12 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 title="👰 Avatar Cô Dâu"
                 description="Ảnh chân dung đại diện cô dâu trên thiệp"
                 value={draftWedding.bride.avatar || ''}
-                onChange={(url) => setDraftWedding({ ...draftWedding, bride: { ...draftWedding.bride, avatar: url } })}
+                onChange={(url) => {
+                  const next = { ...draftWedding, bride: { ...draftWedding.bride, avatar: url } }
+                  setDraftWedding(next)
+                  storeApi.saveWedding(next)
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Avatar Cô Dâu & đồng bộ Supabase!' : '✓ Đã cập nhật Avatar Cô Dâu!')
+                }}
                 weddingId={wedding.id}
               />
             </div>

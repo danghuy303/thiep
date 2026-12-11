@@ -24,7 +24,7 @@ export function AlbumGrid({ photos, onOpen }: AlbumGridProps) {
 
   return (
     <div className="w-full">
-      {/* 1 ảnh ngang tỷ lệ 3:2 chiếm ~96% bề rộng cột; lề ~2% mỗi bên */}
+      {/* 1 ảnh đầu tiên tự động khớp đúng tỷ lệ gốc của ảnh, chiếm ~96% bề rộng cột; lề ~2% mỗi bên */}
       {landscapePhoto && (
         <motion.div
           initial="hidden"
@@ -49,7 +49,7 @@ export function AlbumGrid({ photos, onOpen }: AlbumGridProps) {
                   },
             }}
             style={{ transformOrigin: 'center' }}
-            className="w-full aspect-[3/2] overflow-hidden rounded-lg bg-stone-100 shadow-md cursor-pointer group"
+            className="w-full overflow-hidden rounded-lg bg-stone-100 shadow-md cursor-pointer group"
             onClick={() => onOpen?.(0)}
             role="button"
             tabIndex={0}
@@ -64,7 +64,7 @@ export function AlbumGrid({ photos, onOpen }: AlbumGridProps) {
             <img
               src={landscapePhoto.url}
               alt={landscapePhoto.alt || 'Ảnh cưới'}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+              className="w-full h-auto block transition-transform duration-500 group-hover:scale-105"
               loading="lazy"
             />
           </motion.div>

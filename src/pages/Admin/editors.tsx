@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import type { BankAccount, Guest, LoveStoryItem, Photo, ThemeId, Wedding, WeddingEvent, WeddingSettings } from '../../types'
 import { templateOptions, themes } from '../../themes'
-import { compressImage } from '../../services/storage/StorageService'
+import { compressImage, uploadImageToCloud } from '../../services/storage/StorageService'
 import { storeApi, useStore } from '../../services/wedding/store'
 import { buildShareMessage, extractYouTubeId, formatBytes, formatWeddingDate, getDirectAudioUrl, guestInviteUrl, slugifyVi, uid, WEDDING_MUSIC_PRESETS } from '../../utils'
 import { Check, Copy, Download, Edit2, ExternalLink, FileSpreadsheet, Pause, Play, Plus, RefreshCw, Search, Trash2, Upload, Volume2, X } from 'lucide-react'
@@ -128,39 +128,48 @@ export function CoupleEditor() {
 
 export function AlbumEditor() {
   const { db, wedding } = useOwnedWedding()
+  const [uploading, setUploading] = useState(false)
   if (!wedding) return <Navigate to="/admin" />
   const photos = db.photos.filter((p) => p.weddingId === wedding.id).sort((a, b) => a.order - b.order)
 
   const addFiles = async (files: FileList | null) => {
-    if (!files) return
-    const added: Photo[] = []
-    for (const file of Array.from(files)) {
-      const compressed = await compressImage(file)
-      added.push({
-        id: uid('photo'),
-        weddingId: wedding.id,
-        url: compressed.dataUrl,
-        alt: file.name,
-        width: compressed.width,
-        height: compressed.height,
-        sizeLabel: `${compressed.width}×${compressed.height}`,
-        bytes: compressed.bytes,
-        order: photos.length + added.length + 1,
-        isCover: false,
-        category: 'album',
-      })
+    if (!files || files.length === 0) return
+    setUploading(true)
+    try {
+      const added: Photo[] = []
+      for (const file of Array.from(files)) {
+        const compressed = await compressImage(file)
+        const finalUrl = await uploadImageToCloud(compressed.dataUrl, file.name, wedding.id)
+        added.push({
+          id: uid('photo'),
+          weddingId: wedding.id,
+          url: finalUrl,
+          alt: file.name,
+          width: compressed.width,
+          height: compressed.height,
+          sizeLabel: `${compressed.width}×${compressed.height}`,
+          bytes: compressed.bytes,
+          order: photos.length + added.length + 1,
+          isCover: false,
+          category: 'album',
+        })
+      }
+      storeApi.savePhotos(wedding.id, [...photos, ...added])
+    } finally {
+      setUploading(false)
     }
-    storeApi.savePhotos(wedding.id, [...photos, ...added])
   }
 
   return (
     <div>
       <Header wedding={wedding} title="Album Ảnh Cưới" />
       <label className="mt-4 block border-2 border-dashed border-amber-800/30 p-8 text-center bg-white rounded-xl cursor-pointer hover:bg-amber-50/50 transition-colors">
-        <span className="text-2xl block mb-2">📸</span>
-        <span className="font-semibold text-[#450b14]">Bấm vào đây hoặc Kéo thả ảnh để Upload vào Album</span>
-        <span className="block text-xs text-[var(--muted)] mt-1">(Ảnh sẽ tự động được nén tối ưu dung lượng)</span>
-        <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void addFiles(e.target.files)} />
+        <span className="text-2xl block mb-2">{uploading ? '⏳' : '📸'}</span>
+        <span className="font-semibold text-[#450b14]">
+          {uploading ? 'Đang nén và đồng bộ ảnh lên Cloud...' : 'Bấm vào đây hoặc Kéo thả ảnh để Upload vào Album'}
+        </span>
+        <span className="block text-xs text-[var(--muted)] mt-1">(Ảnh sẽ tự động được nén và đồng bộ lên Supabase)</span>
+        <input type="file" accept="image/*" multiple disabled={uploading} className="hidden" onChange={(e) => void addFiles(e.target.files)} />
       </label>
       <div className="mt-6 grid sm:grid-cols-2 md:grid-cols-3 gap-4">
         {photos.map((p, i) => (
@@ -1269,7 +1278,12 @@ function Field({
   )
 }
 
-function ImageField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function ImageField({ label, value, onChange, weddingId }: { label: string; value: string; onChange: (v: string) => void; weddingId?: string }) {
+  const { weddingId: routeWeddingId } = useParams()
+  const { db } = useStore()
+  const [uploading, setUploading] = useState(false)
+  const resolvedWeddingId = weddingId || routeWeddingId || db.weddings[0]?.id || 'default'
+
   return (
     <div className="space-y-1.5 border border-stone-200 p-3.5 rounded-xl bg-stone-50/50">
       <span className="text-xs font-semibold uppercase tracking-wider text-[#450b14] block">{label}</span>
@@ -1280,15 +1294,20 @@ function ImageField({ label, value, onChange }: { label: string; value: string; 
       )}
       <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
         <label className="cursor-pointer bg-[#450b14] hover:bg-[#5c101d] text-amber-100 text-xs py-2.5 px-4 rounded-lg font-semibold tracking-wider uppercase inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors">
-          📷 Upload từ máy tính
+          {uploading ? '⏳ Đang tải...' : '📷 Upload từ máy tính'}
           <input
             type="file"
             accept="image/*"
+            disabled={uploading}
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0]
               if (!file) return
-              void compressImage(file).then((r) => onChange(r.dataUrl))
+              setUploading(true)
+              void compressImage(file)
+                .then((r) => uploadImageToCloud(r.dataUrl, file.name, resolvedWeddingId))
+                .then((finalUrl) => onChange(finalUrl))
+                .finally(() => setUploading(false))
             }}
           />
         </label>

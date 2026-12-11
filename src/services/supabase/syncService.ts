@@ -1,10 +1,111 @@
 import { supabase, isSupabaseConfigured } from './client'
+import { uploadImageToCloud } from '../storage/StorageService'
 import type { AppDatabase, WeddingPack, Rsvp } from '../../types'
 
 let storeBridge: {
   applyPack: (pack: WeddingPack) => void
   pack: (weddingId: string) => WeddingPack | null
 } | null = null
+
+async function uploadIfDataUrl(url: string | undefined, name: string, weddingId: string): Promise<{ url: string; changed: boolean }> {
+  if (!url || !url.startsWith('data:image/')) return { url: url || '', changed: false }
+  const uploaded = await uploadImageToCloud(url, name, weddingId)
+  return { url: uploaded, changed: uploaded !== url }
+}
+
+async function ensureCloudImages(pack: WeddingPack): Promise<{ pack: WeddingPack; changed: boolean }> {
+  const weddingId = pack.wedding.id
+  let changed = false
+
+  const hero = await uploadIfDataUrl(pack.wedding.heroImage, 'hero.webp', weddingId)
+  if (hero.changed) changed = true
+  const cover = await uploadIfDataUrl(pack.wedding.coverImage, 'cover.webp', weddingId)
+  if (cover.changed) changed = true
+  const groomAvatar = await uploadIfDataUrl(pack.wedding.groom?.avatar, 'groom-avatar.webp', weddingId)
+  if (groomAvatar.changed) changed = true
+  const brideAvatar = await uploadIfDataUrl(pack.wedding.bride?.avatar, 'bride-avatar.webp', weddingId)
+  if (brideAvatar.changed) changed = true
+
+  const photos = await Promise.all(
+    (pack.photos || []).map(async (p, idx) => {
+      const res = await uploadIfDataUrl(p.url, p.alt || `photo-${idx + 1}.webp`, weddingId)
+      if (res.changed) changed = true
+      return res.changed ? { ...p, url: res.url } : p
+    })
+  )
+
+  const bankAccounts = await Promise.all(
+    (pack.bankAccounts || []).map(async (b, idx) => {
+      const res = await uploadIfDataUrl(b.qrImage, `qr-${idx + 1}.webp`, weddingId)
+      if (res.changed) changed = true
+      return res.changed ? { ...b, qrImage: res.url } : b
+    })
+  )
+
+  const events = await Promise.all(
+    (pack.events || []).map(async (e, idx) => {
+      const res = await uploadIfDataUrl(e.image, `event-${idx + 1}.webp`, weddingId)
+      if (res.changed) changed = true
+      return res.changed ? { ...e, image: res.url } : e
+    })
+  )
+
+  const loveStory = await Promise.all(
+    (pack.loveStory || []).map(async (s, idx) => {
+      const res = await uploadIfDataUrl(s.image, `story-${idx + 1}.webp`, weddingId)
+      if (res.changed) changed = true
+      return res.changed ? { ...s, image: res.url } : s
+    })
+  )
+
+  if (!changed) return { pack, changed: false }
+
+  return {
+    changed: true,
+    pack: {
+      ...pack,
+      wedding: {
+        ...pack.wedding,
+        heroImage: hero.url,
+        coverImage: cover.url,
+        groom: { ...pack.wedding.groom, avatar: groomAvatar.url || pack.wedding.groom?.avatar },
+        bride: { ...pack.wedding.bride, avatar: brideAvatar.url || pack.wedding.bride?.avatar },
+      },
+      photos,
+      bankAccounts,
+      events,
+      loveStory,
+    },
+  }
+}
+
+async function syncChildTableIds(table: string, weddingId: string, keepIds: string[]) {
+  if (!supabase) return
+  try {
+    if (keepIds.length === 0) {
+      await supabase.from(table).delete().eq('wedding_id', weddingId)
+    } else {
+      const { data: existing } = await supabase.from(table).select('id').eq('wedding_id', weddingId)
+      const keepSet = new Set(keepIds)
+      const toDelete = (existing || []).map((r: any) => r.id).filter((id: string) => !keepSet.has(id))
+      if (toDelete.length > 0) {
+        await supabase.from(table).delete().in('id', toDelete)
+      }
+    }
+  } catch (err) {
+    console.warn(`Sync cleanup warning on ${table}:`, err)
+  }
+}
+
+function shouldApplyCloudPack(incoming: WeddingPack): boolean {
+  if (!storeBridge) return false
+  const local = storeBridge.pack(incoming.wedding.id)
+  if (!local) return true
+  const localTime = local.wedding.updatedAt ? new Date(local.wedding.updatedAt).getTime() : 0
+  const cloudTime = incoming.wedding.updatedAt ? new Date(incoming.wedding.updatedAt).getTime() : 0
+  if (!localTime || !cloudTime) return true
+  return cloudTime >= localTime
+}
 
 export const syncService = {
   initStoreBridge(bridge: {
@@ -21,10 +122,23 @@ export const syncService = {
   /**
    * Push a single wedding and its full data to Supabase
    */
-  async pushWedding(pack: WeddingPack): Promise<boolean> {
+  async pushWedding(rawPack: WeddingPack): Promise<boolean> {
     if (!supabase || !isSupabaseConfigured()) return false
 
     try {
+      const { pack: cloudPack, changed } = await ensureCloudImages(rawPack)
+      const now = new Date().toISOString()
+      const pack: WeddingPack = {
+        ...cloudPack,
+        wedding: {
+          ...cloudPack.wedding,
+          updatedAt: cloudPack.wedding.updatedAt || now,
+        },
+      }
+      if (changed && storeBridge) {
+        storeBridge.applyPack(pack)
+      }
+
       const { wedding, settings, events, photos, loveStory, bankAccounts, guests } = pack
 
       // 1. Save full JSON snapshot for atomic, fail-proof restore across devices
@@ -33,7 +147,7 @@ export const syncService = {
           wedding_id: wedding.id,
           slug: wedding.slug,
           data: pack,
-          updated_at: new Date().toISOString(),
+          updated_at: now,
         },
         { onConflict: 'wedding_id' }
       )
@@ -181,6 +295,15 @@ export const syncService = {
         )
       }
 
+      // 9. Clean up deleted child rows so structured tables stay consistent with snapshot
+      await Promise.all([
+        syncChildTableIds('events', wedding.id, (events || []).map((e) => e.id)),
+        syncChildTableIds('photos', wedding.id, (photos || []).map((p) => p.id)),
+        syncChildTableIds('love_stories', wedding.id, (loveStory || []).map((s) => s.id)),
+        syncChildTableIds('bank_accounts', wedding.id, (bankAccounts || []).map((b) => b.id)),
+        syncChildTableIds('guests', wedding.id, (guests || []).map((g) => g.id)),
+      ])
+
       return true
     } catch (err) {
       console.error('Lỗi đẩy dữ liệu lên Supabase:', err)
@@ -198,13 +321,22 @@ export const syncService = {
       // Look up snapshot first
       const { data: snapshot } = await supabase
         .from('wedding_snapshots')
-        .select('data')
+        .select('data, updated_at')
         .or(`slug.eq.${slugOrId},wedding_id.eq.${slugOrId}`)
         .maybeSingle()
 
       if (snapshot?.data) {
-        const pack: WeddingPack = snapshot.data
-        storeBridge.applyPack(pack)
+        const rawPack = snapshot.data as WeddingPack
+        const pack: WeddingPack = {
+          ...rawPack,
+          wedding: {
+            ...rawPack.wedding,
+            updatedAt: snapshot.updated_at || rawPack.wedding.updatedAt,
+          },
+        }
+        if (shouldApplyCloudPack(pack)) {
+          storeBridge.applyPack(pack)
+        }
         return true
       }
 
@@ -344,7 +476,9 @@ export const syncService = {
         wishes: [],
       }
 
-      storeBridge.applyPack(pack)
+      if (shouldApplyCloudPack(pack)) {
+        storeBridge.applyPack(pack)
+      }
       return true
     } catch (err) {
       console.warn('Lỗi kéo dữ liệu từ Supabase:', err)
@@ -359,11 +493,24 @@ export const syncService = {
     if (!supabase || !isSupabaseConfigured() || !storeBridge) return false
 
     try {
-      const { data: snapshots } = await supabase.from('wedding_snapshots').select('data')
+      const { data: snapshots } = await supabase
+        .from('wedding_snapshots')
+        .select('data, updated_at')
+        .order('updated_at', { ascending: false })
       if (snapshots && snapshots.length > 0) {
         for (const s of snapshots) {
           if (s.data) {
-            storeBridge.applyPack(s.data as WeddingPack)
+            const rawPack = s.data as WeddingPack
+            const pack: WeddingPack = {
+              ...rawPack,
+              wedding: {
+                ...rawPack.wedding,
+                updatedAt: s.updated_at || rawPack.wedding.updatedAt,
+              },
+            }
+            if (shouldApplyCloudPack(pack)) {
+              storeBridge.applyPack(pack)
+            }
           }
         }
         return true
