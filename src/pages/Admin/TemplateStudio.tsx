@@ -244,8 +244,8 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
     }, 600)
   }
 
-  // Lưu toàn bộ dữ liệu mẫu cùng 1 lúc
-  const handleSaveAll = () => {
+  // Lưu toàn bộ dữ liệu mẫu cùng 1 lúc và đồng bộ ngay lên Supabase
+  const handleSaveAll = async () => {
     const existingEvents = db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order)
     const nextEvents = existingEvents.map((e, idx) => {
       if (idx === 1 || e.order === 2) {
@@ -260,23 +260,54 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       return e
     })
 
-    // Kiểm tra nếu có ảnh base64 lớn và chưa cấu hình Supabase
-    const hasLargeBase64 = [
-      draftWedding.heroImage,
-      draftWedding.coverImage,
-      ...photos.map((p) => p.url),
-    ].some((url) => url?.startsWith('data:') && url.length > 50000)
+    const updatedWedding: Wedding = {
+      ...draftWedding,
+      updatedAt: new Date().toISOString(),
+    }
+    setDraftWedding(updatedWedding)
 
     storeApi.batchUpdateTemplate(wedding.id, {
-      wedding: draftWedding,
+      wedding: updatedWedding,
       photos,
       bankAccounts: [bank],
       events: nextEvents.length > 0 ? nextEvents : undefined,
       settings,
     })
 
+    if (isSupabaseConfigured()) {
+      setSyncingCloud(true)
+      try {
+        const pack = {
+          wedding: updatedWedding,
+          photos,
+          bankAccounts: [bank],
+          events: nextEvents,
+          settings,
+          loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id),
+          guests: db.guests.filter((g) => g.weddingId === wedding.id),
+          rsvps: db.rsvps.filter((r) => r.weddingId === wedding.id),
+          wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
+        }
+        const ok = await syncService.pushWedding(pack)
+        if (ok) {
+          triggerToast('✓ Đã lưu & đồng bộ bản mới nhất lên Supabase thành công!')
+        } else {
+          triggerToast('❌ Đã lưu cục bộ nhưng đồng bộ Supabase thất bại. Kiểm tra lại kết nối Supabase!')
+        }
+      } finally {
+        setSyncingCloud(false)
+      }
+      return
+    }
+
+    const hasLargeBase64 = [
+      updatedWedding.heroImage,
+      updatedWedding.coverImage,
+      ...photos.map((p) => p.url),
+    ].some((url) => url?.startsWith('data:') && url.length > 50000)
+
     if (hasLargeBase64) {
-      triggerToast('⚠️ Đã lưu! Nhưng ảnh đang lưu dạng base64 cục bộ. Hãy cấu hình Supabase để ảnh đồng bộ giữa các thiết bị.')
+      triggerToast('⚠️ Đã lưu cục bộ! Chưa cấu hình Supabase nên máy khác sẽ chưa thấy ảnh mới.')
     } else {
       triggerToast('✓ Đã lưu toàn bộ thông tin & ảnh mẫu thiệp thành công!')
     }

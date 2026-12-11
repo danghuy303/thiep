@@ -141,7 +141,11 @@ export const syncService = {
 
       const { wedding, settings, events, photos, loveStory, bankAccounts, guests } = pack
 
-      // 1. Save full JSON snapshot for atomic, fail-proof restore across devices
+      // 1. Clear any stale snapshot/wedding with the same slug but a different ID (prevents unique slug conflict)
+      await supabase.from('wedding_snapshots').delete().eq('slug', wedding.slug).neq('wedding_id', wedding.id)
+      await supabase.from('weddings').delete().eq('slug', wedding.slug).neq('id', wedding.id)
+
+      // 2. Save full JSON snapshot for atomic, fail-proof restore across devices
       const { error: snapshotError } = await supabase.from('wedding_snapshots').upsert(
         {
           wedding_id: wedding.id,
@@ -151,9 +155,12 @@ export const syncService = {
         },
         { onConflict: 'wedding_id' }
       )
-      if (snapshotError) console.warn('Snapshot upsert warning:', snapshotError.message)
+      if (snapshotError) {
+        console.error('Snapshot upsert error:', snapshotError.message)
+        return false
+      }
 
-      // 2. Upsert structured wedding row
+      // 3. Upsert structured wedding row
       await supabase.from('weddings').upsert(
         {
           id: wedding.id,
