@@ -196,7 +196,7 @@ export const syncService = {
     return isSupabaseConfigured()
   },
 
-  async pushToApi(pack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string }> {
+  async pushToApi(pack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string; error?: string }> {
     try {
       const prepared = await externalizeDataUrls(pack)
       const res = await fetch('/api/wedding', {
@@ -204,7 +204,14 @@ export const syncService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pack: prepared }),
       })
-      if (!res.ok) return { ok: false, persistent: false }
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}))
+        return {
+          ok: false,
+          persistent: false,
+          error: errJson?.error || `HTTP ${res.status}`,
+        }
+      }
       const json = await res.json()
       const ok = Boolean(json?.ok)
       if (ok && storeBridge) {
@@ -220,9 +227,10 @@ export const syncService = {
         ok,
         persistent: Boolean(json?.persistent),
         backend: json?.backend,
+        error: json?.error,
       }
-    } catch {
-      return { ok: false, persistent: false }
+    } catch (err: any) {
+      return { ok: false, persistent: false, error: err?.message || 'Network error' }
     }
   },
 
@@ -272,7 +280,7 @@ export const syncService = {
     }
   },
 
-  async pushWeddingWithStatus(rawPack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string }> {
+  async pushWeddingWithStatus(rawPack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string; error?: string }> {
     if (supabase && isSupabaseConfigured()) {
       const ok = await this.pushWedding(rawPack)
       return { ok, persistent: ok, backend: 'supabase' }

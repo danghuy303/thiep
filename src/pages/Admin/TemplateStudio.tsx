@@ -291,9 +291,9 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
       if (res.ok && res.persistent) {
         triggerToast(`✓ Đã lưu & đồng bộ bản mới nhất lên Cloud (${res.backend || 'API'}) thành công!`)
       } else if (res.ok && !res.persistent) {
-        triggerToast('⚠️ Đã lưu lên API tạm thời. Hãy gắn Upstash KV / Vercel Blob / Supabase trên Vercel để lưu vĩnh viễn!')
+        triggerToast('⚠️ Đã lưu lên API tạm thời. Hãy gắn Cloudflare R2 / Upstash KV / Supabase trên Vercel để lưu vĩnh viễn!')
       } else {
-        triggerToast('⚠️ Đã lưu cục bộ! Không kết nối được API lưu trữ từ xa.')
+        triggerToast(`⚠️ Đã lưu cục bộ! Lỗi kết nối API từ xa: ${res.error || 'Không rõ nguyên nhân'}`)
       }
     } finally {
       setSyncingCloud(false)
