@@ -35,11 +35,24 @@ export function saveSupabaseCredentials(url: string, key: string) {
 
 let activeClient: SupabaseClient | null = null
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function rebuildClient(): SupabaseClient | null {
-  const { url, key } = getSupabaseCredentials()
-  if (url && key && url.startsWith('http') && !url.includes('your-project')) {
-    activeClient = createClient(url, key)
-    return activeClient
+  try {
+    const { url, key } = getSupabaseCredentials()
+    if (url && key && isValidHttpUrl(url) && !url.includes('your-project')) {
+      activeClient = createClient(url, key)
+      return activeClient
+    }
+  } catch (err) {
+    console.warn('Supabase client init error:', err)
   }
   activeClient = null
   return null
@@ -50,7 +63,7 @@ rebuildClient()
 
 export const isSupabaseConfigured = (): boolean => {
   const { url, key } = getSupabaseCredentials()
-  return Boolean(url && key && url.startsWith('http') && !url.includes('your-project'))
+  return Boolean(url && key && isValidHttpUrl(url) && !url.includes('your-project'))
 }
 
 export const getSupabase = (): SupabaseClient | null => {
