@@ -105,7 +105,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
     id: uid('bank'),
     weddingId: wedding.id,
     bankName: 'MB Bank',
-    accountName: wedding.groom.name,
+    accountName: wedding.groom?.name || 'Chú rể',
     accountNumber: '0988888888',
     qrImage: '',
     forPerson: 'both' as const,
@@ -541,7 +541,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
               <span className="text-xs text-amber-200/70">· Quản trị nội dung & Upload hình ảnh</span>
             </div>
             <h1 className="serif text-3xl md:text-4xl font-bold text-amber-50 mt-2">
-              {draftWedding.groom.shortName} & {draftWedding.bride.shortName}
+              {draftWedding.groom?.shortName || 'Chú rể'} & {draftWedding.bride?.shortName || 'Cô dâu'}
             </h1>
             <p className="text-xs text-amber-100/70 mt-1 flex items-center gap-2">
               <span>Đường dẫn thiệp: <code className="bg-black/20 px-1.5 py-0.5 rounded text-amber-300">/w/{draftWedding.slug}</code></span>
@@ -646,7 +646,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
               >
                 {db.weddings.map((w) => (
                   <option key={w.id} value={w.id} className="text-stone-900">
-                    {w.groom.shortName} & {w.bride.shortName} ({w.slug})
+                    {w.groom?.shortName || 'Chú rể'} & {w.bride?.shortName || 'Cô dâu'} ({w.slug})
                   </option>
                 ))}
               </select>
@@ -1296,7 +1296,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-stone-600">
             <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse" />
-            <span>Đang thiết lập template cho: <strong>{draftWedding.groom.shortName} & {draftWedding.bride.shortName}</strong></span>
+            <span>Đang thiết lập template cho: <strong>{draftWedding.groom?.shortName || 'Chú rể'} & {draftWedding.bride?.shortName || 'Cô dâu'}</strong></span>
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto justify-end">

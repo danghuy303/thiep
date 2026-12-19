@@ -320,10 +320,27 @@ function triggerCloudSync(weddingId?: string) {
 export const storeApi = {
   applyPack(pack: WeddingPack) {
     mutate((d) => {
-      const wId = pack.wedding.id
+      const normalizedWedding: Wedding = {
+        ...pack.wedding,
+        groom: pack.wedding?.groom
+          ? {
+              ...pack.wedding.groom,
+              name: pack.wedding.groom.name || 'Chú rể',
+              shortName: pack.wedding.groom.shortName || 'Chú rể',
+            }
+          : { name: 'Chú rể', shortName: 'Chú rể', showBirthDate: false, showFamily: true },
+        bride: pack.wedding?.bride
+          ? {
+              ...pack.wedding.bride,
+              name: pack.wedding.bride.name || 'Cô dâu',
+              shortName: pack.wedding.bride.shortName || 'Cô dâu',
+            }
+          : { name: 'Cô dâu', shortName: 'Cô dâu', showBirthDate: false, showFamily: true },
+      }
+      const wId = normalizedWedding.id
       return {
         ...d,
-        weddings: [pack.wedding, ...d.weddings.filter((w) => w.id !== wId && w.slug !== pack.wedding.slug)],
+        weddings: [normalizedWedding, ...d.weddings.filter((w) => w.id !== wId && w.slug !== normalizedWedding.slug)],
         settings: pack.settings ? [pack.settings, ...d.settings.filter((s) => s.weddingId !== wId)] : d.settings,
         events: [...d.events.filter((e) => e.weddingId !== wId), ...(pack.events || [])],
         photos: [...d.photos.filter((p) => p.weddingId !== wId), ...(pack.photos || [])],
