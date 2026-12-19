@@ -80,7 +80,7 @@ export function createCleanDatabase(): AppDatabase {
         musicVolume: 0.35,
         musicUrl: '/music/vay-cuoi.mp3',
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        updatedAt: '2020-01-01T00:00:00.000Z',
       },
     ],
     events: [

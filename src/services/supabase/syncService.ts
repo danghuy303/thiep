@@ -97,6 +97,83 @@ async function syncChildTableIds(table: string, weddingId: string, keepIds: stri
   }
 }
 
+const assetUrlCache = new Map<string, Promise<string>>()
+
+async function uploadDataUrlAsset(dataUrl: string): Promise<string> {
+  if (!dataUrl.startsWith('data:')) return dataUrl
+  const cached = assetUrlCache.get(dataUrl)
+  if (cached) return cached
+  const pending = (async () => {
+    try {
+      const res = await fetch('/api/wedding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ asset: dataUrl }),
+      })
+      if (!res.ok) return dataUrl
+      const json = await res.json()
+      return typeof json?.url === 'string' ? json.url : dataUrl
+    } catch {
+      return dataUrl
+    }
+  })()
+  assetUrlCache.set(dataUrl, pending)
+  return pending
+}
+
+async function externalizeDataUrls(pack: WeddingPack): Promise<WeddingPack> {
+  const candidates = [
+    pack.wedding.heroImage,
+    pack.wedding.coverImage,
+    pack.wedding.groom?.avatar,
+    pack.wedding.bride?.avatar,
+    ...(pack.photos || []).map((p) => p.url),
+    ...(pack.bankAccounts || []).map((b) => b.qrImage),
+    ...(pack.events || []).map((e) => e.image),
+    ...(pack.loveStory || []).map((s) => s.image),
+  ].filter((url): url is string => Boolean(url && url.startsWith('data:')))
+  const unique = [...new Set(candidates)]
+  if (unique.length === 0) return pack
+
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(3, unique.length) }, async () => {
+    while (cursor < unique.length) {
+      const url = unique[cursor]
+      cursor += 1
+      await uploadDataUrlAsset(url)
+    }
+  })
+  await Promise.all(workers)
+
+  const mapUrl = async (url?: string) => (url && url.startsWith('data:') ? uploadDataUrlAsset(url) : url)
+
+  const [heroImage, coverImage, groomAvatar, brideAvatar, photos, bankAccounts, events, loveStory] = await Promise.all([
+    mapUrl(pack.wedding.heroImage),
+    mapUrl(pack.wedding.coverImage),
+    mapUrl(pack.wedding.groom?.avatar),
+    mapUrl(pack.wedding.bride?.avatar),
+    Promise.all((pack.photos || []).map(async (p) => ({ ...p, url: (await mapUrl(p.url)) || p.url }))),
+    Promise.all((pack.bankAccounts || []).map(async (b) => ({ ...b, qrImage: await mapUrl(b.qrImage) }))),
+    Promise.all((pack.events || []).map(async (e) => ({ ...e, image: await mapUrl(e.image) }))),
+    Promise.all((pack.loveStory || []).map(async (s) => ({ ...s, image: await mapUrl(s.image) }))),
+  ])
+
+  return {
+    ...pack,
+    wedding: {
+      ...pack.wedding,
+      heroImage: heroImage || pack.wedding.heroImage,
+      coverImage: coverImage || pack.wedding.coverImage,
+      groom: { ...pack.wedding.groom, avatar: groomAvatar || pack.wedding.groom?.avatar },
+      bride: { ...pack.wedding.bride, avatar: brideAvatar || pack.wedding.bride?.avatar },
+    },
+    photos,
+    bankAccounts,
+    events,
+    loveStory,
+  }
+}
+
 function shouldApplyCloudPack(incoming: WeddingPack): boolean {
   if (!storeBridge) return false
   const local = storeBridge.pack(incoming.wedding.id)
@@ -121,15 +198,26 @@ export const syncService = {
 
   async pushToApi(pack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string }> {
     try {
+      const prepared = await externalizeDataUrls(pack)
       const res = await fetch('/api/wedding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pack }),
+        body: JSON.stringify({ pack: prepared }),
       })
       if (!res.ok) return { ok: false, persistent: false }
       const json = await res.json()
+      const ok = Boolean(json?.ok)
+      if (ok && storeBridge) {
+        storeBridge.applyPack({
+          ...prepared,
+          wedding: {
+            ...prepared.wedding,
+            updatedAt: json.updatedAt || prepared.wedding.updatedAt,
+          },
+        })
+      }
       return {
-        ok: Boolean(json?.ok),
+        ok,
         persistent: Boolean(json?.persistent),
         backend: json?.backend,
       }
@@ -143,16 +231,42 @@ export const syncService = {
     try {
       const url = slugOrId ? `/api/wedding?slug=${encodeURIComponent(slugOrId)}` : '/api/wedding'
       const res = await fetch(url, { cache: 'no-store' })
-      if (!res.ok) return false
-      const json = await res.json()
-      const packs: WeddingPack[] = json?.packs || []
-      if (packs.length === 0) return false
-      for (const pack of packs) {
-        if (pack?.wedding && shouldApplyCloudPack(pack)) {
-          storeBridge.applyPack(pack)
+      if (res.ok) {
+        const json = await res.json()
+        const packs: WeddingPack[] = json?.packs || []
+        if (packs.length > 0) {
+          for (const pack of packs) {
+            if (pack?.wedding && shouldApplyCloudPack(pack)) {
+              storeBridge.applyPack(pack)
+            }
+          }
+          return true
         }
       }
-      return true
+    } catch {
+      // fall through to static wedding-data.json
+    }
+
+    // Fallback: static /wedding-data.json in public/ (100% persistent, zero DB needed)
+    try {
+      const staticRes = await fetch('/wedding-data.json', { cache: 'no-store' })
+      if (!staticRes.ok) return false
+      const data = await staticRes.json()
+      const packs: WeddingPack[] = Array.isArray(data?.packs)
+        ? data.packs
+        : data?.wedding
+          ? [data]
+          : []
+      let applied = false
+      for (const pack of packs) {
+        if (pack?.wedding && (!slugOrId || pack.wedding.slug === slugOrId || pack.wedding.id === slugOrId)) {
+          if (shouldApplyCloudPack(pack)) {
+            storeBridge.applyPack(pack)
+          }
+          applied = true
+        }
+      }
+      return applied
     } catch {
       return false
     }

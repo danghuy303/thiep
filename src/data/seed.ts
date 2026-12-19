@@ -70,7 +70,7 @@ export const seedDatabase = (): AppDatabase => ({
       musicVolume: 0.35,
       musicUrl: '/music/vay-cuoi.mp3',
       createdAt: now,
-      updatedAt: now,
+      updatedAt: '2020-01-01T00:00:00.000Z',
     },
   ],
   events: [

@@ -42,11 +42,12 @@ export function WeddingPage({ preview = false }: { preview?: boolean }) {
     : slug
       ? db.weddings.find((w) => w.slug === slug)
       : undefined
-  const wedding = matchedWedding || db.weddings[0]
+  const wedding = slug || weddingId ? matchedWedding : db.weddings[0]
 
-  // 2. Luôn đồng bộ bản mới nhất từ Supabase hoặc /api/wedding khi mở thiệp
+  // 2. Luôn đồng bộ bản mới nhất từ Supabase hoặc /api/wedding khi mở thiệp (bỏ qua nếu đang mở link #share=)
   useEffect(() => {
-    if (preview || cloudAttempted) return
+    const hasShare = window.location.hash.includes('share=') || searchParams.has('share')
+    if (preview || cloudAttempted || hasShare) return
 
     const lookupKey = slug || weddingId
     if (!matchedWedding) {

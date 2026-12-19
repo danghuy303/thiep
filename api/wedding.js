@@ -1,14 +1,143 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { createJson, getJson, putJson, readIndex, writeIndex } from './jsonStore.js'
 
 const MEMORY_STORE = new Map()
 const TMP_FILE = process.env.VERCEL
   ? '/tmp/wedding-api-store.json'
   : path.join(process.cwd(), '.local-api-data', 'weddings.json')
 
+function getR2Config() {
+  const accountId = (process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '').trim()
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '').trim()
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '').trim()
+  const bucket = (process.env.R2_BUCKET || process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'wedding-data').trim()
+  const endpointRaw = (process.env.R2_ENDPOINT || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '')).trim().replace(/\/$/, '')
+  if (!endpointRaw || !accessKeyId || !secretAccessKey || !bucket) return null
+  const url = new URL(endpointRaw)
+  return { host: url.host, origin: url.origin, accessKeyId, secretAccessKey, bucket }
+}
+
+function sha256Hex(data) {
+  return crypto.createHash('sha256').update(data).digest('hex')
+}
+
+function hmacSha256(key, data) {
+  return crypto.createHmac('sha256', key).update(data).digest()
+}
+
+function encodeRfc3986(str) {
+  return encodeURIComponent(str).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+}
+
+async function r2Request(r2, { method = 'GET', key = '', query = {}, body = '', contentType = '' }) {
+  const now = new Date()
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const dateStamp = amzDate.slice(0, 8)
+  const region = 'auto'
+  const service = 's3'
+
+  const encodedKey = key ? '/' + key.split('/').map(encodeRfc3986).join('/') : ''
+  const canonicalUri = `/${encodeRfc3986(r2.bucket)}${encodedKey}`
+
+  const queryEntries = Object.entries(query)
+    .filter(([, v]) => v !== undefined && v !== null)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const canonicalQuery = queryEntries
+    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(String(v))}`)
+    .join('&')
+
+  const payloadHash = sha256Hex(body)
+  const headersToSign = {
+    host: r2.host,
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzDate,
+  }
+  if (contentType) headersToSign['content-type'] = contentType
+
+  const sortedHeaderKeys = Object.keys(headersToSign).sort()
+  const canonicalHeaders = sortedHeaderKeys.map((k) => `${k}:${headersToSign[k]}\n`).join('')
+  const signedHeaders = sortedHeaderKeys.join(';')
+
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n')
+
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n')
+
+  const kDate = hmacSha256(`AWS4${r2.secretAccessKey}`, dateStamp)
+  const kRegion = hmacSha256(kDate, region)
+  const kService = hmacSha256(kRegion, service)
+  const kSigning = hmacSha256(kService, 'aws4_request')
+  const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex')
+
+  const authorization = `AWS4-HMAC-SHA256 Credential=${r2.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
+
+  const url = `${r2.origin}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ''}`
+  const fetchHeaders = { ...headersToSign, authorization }
+  delete fetchHeaders.host
+
+  return fetch(url, {
+    method,
+    headers: fetchHeaders,
+    body: method === 'GET' || method === 'HEAD' ? undefined : body,
+  })
+}
+
+async function r2GetJson(r2, key) {
+  const res = await r2Request(r2, { method: 'GET', key })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`R2 GET ${key} failed (${res.status})`)
+  return res.json()
+}
+
+async function r2PutJson(r2, key, data) {
+  const body = JSON.stringify(data)
+  const res = await r2Request(r2, {
+    method: 'PUT',
+    key,
+    body,
+    contentType: 'application/json; charset=utf-8',
+  })
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    throw new Error(`R2 PUT ${key} failed (${res.status}): ${errText.slice(0, 120)}`)
+  }
+}
+
+async function r2ListKeys(r2, prefix) {
+  const res = await r2Request(r2, {
+    method: 'GET',
+    query: { 'list-type': '2', prefix },
+  })
+  if (!res.ok) throw new Error(`R2 list failed (${res.status})`)
+  const xml = await res.text()
+  const keys = []
+  const re = /<Key>([^<]+)<\/Key>/g
+  let m
+  while ((m = re.exec(xml)) !== null) {
+    keys.push(m[1])
+  }
+  return keys
+}
+
 function getKvConfig() {
-  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, '')
-  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim()
+  let url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, '')
+  let token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim()
+  if (!url || !token) {
+    for (const [k, v] of Object.entries(process.env)) {
+      if (!v) continue
+      if (!url && (k.endsWith('_KV_REST_API_URL') || k.endsWith('_REDIS_REST_URL'))) url = v.trim().replace(/\/$/, '')
+      if (!token && (k.endsWith('_KV_REST_API_TOKEN') || k.endsWith('_REDIS_REST_TOKEN'))) token = v.trim()
+    }
+  }
   return url && token ? { url, token } : null
 }
 
@@ -24,7 +153,11 @@ function getSupabaseConfig() {
 }
 
 function getBlobToken() {
-  return (process.env.BLOB_READ_WRITE_TOKEN || '').trim() || null
+  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN.trim()
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k.endsWith('_READ_WRITE_TOKEN') && v) return v.trim()
+  }
+  return null
 }
 
 async function kvCommand(kv, args) {
@@ -78,7 +211,17 @@ async function savePack(pack) {
     },
   }
 
-  // 1. Upstash / Vercel KV
+  // 1. Cloudflare R2 (Free 10GB S3-compatible storage)
+  const r2 = getR2Config()
+  if (r2) {
+    await Promise.all([
+      r2PutJson(r2, `weddings/slug/${wedding.slug}.json`, nextPack),
+      r2PutJson(r2, `weddings/id/${wedding.id}.json`, nextPack),
+    ])
+    return { persistent: true, backend: 'cloudflare-r2', updatedAt: now }
+  }
+
+  // 2. Upstash / Vercel KV
   const kv = getKvConfig()
   if (kv) {
     const serialized = JSON.stringify(nextPack)
@@ -137,7 +280,14 @@ async function savePack(pack) {
     return { persistent: true, backend: 'vercel-blob', updatedAt: now }
   }
 
-  // 4. Local/tmp fallback
+  // 4. Shared JSON store — same data for every browser and device, no extra account
+  try {
+    return await savePackShared(nextPack)
+  } catch (err) {
+    console.warn('Shared JSON store save failed:', err?.message || err)
+  }
+
+  // 5. Local/tmp fallback
   await readTmpStore()
   MEMORY_STORE.set(`id:${wedding.id}`, nextPack)
   MEMORY_STORE.set(`slug:${wedding.slug}`, nextPack)
@@ -145,8 +295,90 @@ async function savePack(pack) {
   return { persistent: !process.env.VERCEL, backend: process.env.VERCEL ? 'ephemeral-tmp' : 'local-file', updatedAt: now }
 }
 
+async function savePackShared(nextPack) {
+  const wedding = nextPack.wedding
+  const index = await readIndex()
+  const existing = index.byId[wedding.id]
+  let blobId = existing?.blobId
+  if (blobId) {
+    await putJson(blobId, nextPack)
+  } else {
+    blobId = await createJson(nextPack)
+  }
+  for (const [id, entry] of Object.entries(index.byId)) {
+    if (id !== wedding.id && entry?.slug === wedding.slug) delete index.byId[id]
+  }
+  index.byId[wedding.id] = {
+    slug: wedding.slug,
+    blobId,
+    updatedAt: wedding.updatedAt,
+  }
+  await writeIndex(index)
+  return { persistent: true, backend: 'shared-json', updatedAt: wedding.updatedAt }
+}
+
+async function saveAsset(dataUrl) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
+    throw new Error('Invalid asset')
+  }
+  const r2 = getR2Config()
+  if (r2) {
+    const decoded = decodeDataUrl(dataUrl)
+    if (!decoded) throw new Error('Invalid data URL')
+    const hash = sha256Hex(decoded.buffer).slice(0, 24)
+    const ext = decoded.mime.includes('webp') ? 'webp' : decoded.mime.includes('png') ? 'png' : 'jpg'
+    const key = `assets/${hash}.${ext}`
+    const putRes = await r2Request(r2, {
+      method: 'PUT',
+      key,
+      body: decoded.buffer,
+      contentType: decoded.mime,
+    })
+    if (!putRes.ok) throw new Error(`R2 asset upload failed (${putRes.status})`)
+    return { persistent: true, backend: 'cloudflare-r2', id: key, url: `/api/wedding?asset=${encodeURIComponent(key)}` }
+  }
+  const id = await createJson({ dataUrl })
+  return { persistent: true, backend: 'shared-json', id, url: `/api/wedding?asset=${id}` }
+}
+
+function decodeDataUrl(dataUrl) {
+  const match = /^data:([^;,]+);base64,([\s\S]+)$/.exec(dataUrl || '')
+  if (!match) return null
+  return { mime: match[1], buffer: Buffer.from(match[2], 'base64') }
+}
+
+async function getPackShared(slugOrId) {
+  const index = await readIndex()
+  const entries = Object.entries(index.byId || {})
+  const matched = slugOrId
+    ? entries.filter(([id, entry]) => id === slugOrId || entry?.slug === slugOrId)
+    : entries
+  const packs = []
+  for (const [, entry] of matched) {
+    if (!entry?.blobId) continue
+    const pack = await getJson(entry.blobId)
+    if (pack?.wedding) packs.push(pack)
+  }
+  return { packs, backend: 'shared-json', persistent: true }
+}
+
 async function getPack(slugOrId) {
-  // 1. Upstash / Vercel KV
+  // 1. Cloudflare R2
+  const r2 = getR2Config()
+  if (r2) {
+    if (slugOrId) {
+      const bySlug = await r2GetJson(r2, `weddings/slug/${slugOrId}.json`)
+      if (bySlug?.wedding) return { packs: [bySlug], backend: 'cloudflare-r2', persistent: true }
+      const byId = await r2GetJson(r2, `weddings/id/${slugOrId}.json`)
+      if (byId?.wedding) return { packs: [byId], backend: 'cloudflare-r2', persistent: true }
+      return { packs: [], backend: 'cloudflare-r2', persistent: true }
+    }
+    const keys = await r2ListKeys(r2, 'weddings/slug/')
+    const packs = (await Promise.all(keys.map((k) => r2GetJson(r2, k)))).filter((p) => p?.wedding)
+    return { packs, backend: 'cloudflare-r2', persistent: true }
+  }
+
+  // 2. Upstash / Vercel KV
   const kv = getKvConfig()
   if (kv) {
     if (slugOrId) {
@@ -211,7 +443,15 @@ async function getPack(slugOrId) {
     }
   }
 
-  // 4. Local/tmp fallback
+  // 4. Shared JSON store
+  try {
+    const shared = await getPackShared(slugOrId)
+    if (!slugOrId || shared.packs.length > 0) return shared
+  } catch (err) {
+    console.warn('Shared JSON store read failed:', err?.message || err)
+  }
+
+  // 5. Local/tmp fallback
   await readTmpStore()
   if (slugOrId) {
     const found = MEMORY_STORE.get(`slug:${slugOrId}`) || MEMORY_STORE.get(`id:${slugOrId}`)
@@ -248,6 +488,24 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      const assetId = typeof req.query?.asset === 'string' ? req.query.asset : undefined
+      if (assetId) {
+        const r2 = getR2Config()
+        if (r2 && assetId.startsWith('assets/')) {
+          const r2Res = await r2Request(r2, { method: 'GET', key: assetId })
+          if (!r2Res.ok) return res.status(404).json({ ok: false, error: 'Asset not found' })
+          const buf = Buffer.from(await r2Res.arrayBuffer())
+          res.setHeader('Content-Type', r2Res.headers.get('content-type') || 'image/webp')
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+          return res.status(200).send(buf)
+        }
+        const doc = await getJson(assetId)
+        const decoded = decodeDataUrl(doc?.dataUrl)
+        if (!decoded) return res.status(404).json({ ok: false, error: 'Asset not found' })
+        res.setHeader('Content-Type', decoded.mime)
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        return res.status(200).send(decoded.buffer)
+      }
       const slug = typeof req.query?.slug === 'string' ? req.query.slug : undefined
       const id = typeof req.query?.id === 'string' ? req.query.id : undefined
       const result = await getPack(slug || id)
@@ -256,6 +514,10 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
+      if (typeof body?.asset === 'string') {
+        const result = await saveAsset(body.asset)
+        return res.status(200).json({ ok: true, ...result })
+      }
       const pack = body?.pack || body
       const result = await savePack(pack)
       return res.status(200).json({ ok: true, ...result })

@@ -32,7 +32,7 @@ import { templateOptions, themes } from '../../themes'
 import { compressImage, uploadImageToCloud } from '../../services/storage/StorageService'
 import { storeApi, useStore } from '../../services/wedding/store'
 import type { BankAccount, Photo, ThemeId, Wedding, WeddingSettings } from '../../types'
-import { formatBytes, packToUrlSafe, slugifyVi, uid } from '../../utils'
+import { formatBytes, packToUrlSafe, uid } from '../../utils'
 import { WeddingRenderer } from '../../templates/WeddingRenderer'
 import { getSupabaseCredentials, isSupabaseConfigured, saveSupabaseCredentials } from '../../services/supabase/client'
 import { syncService } from '../../services/supabase/syncService'
@@ -387,24 +387,30 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
     triggerToast('✓ Đã đặt ảnh làm Ảnh Bìa chính của thiệp!')
   }
 
-  // Xuất cấu hình Template ra file JSON
+  // Xuất toàn bộ cấu hình Template + danh sách khách mời ra file JSON (đầy đủ WeddingPack)
   const handleExportTemplate = () => {
     const templateData = {
-      version: '1.0',
+      version: '2.0',
       exportedAt: new Date().toISOString(),
       wedding: draftWedding,
       photos,
       bank,
+      bankAccounts: [bank],
+      events: db.events.filter((e) => e.weddingId === wedding.id).sort((a, b) => a.order - b.order),
+      loveStory: db.loveStories.filter((s) => s.weddingId === wedding.id).sort((a, b) => a.order - b.order),
+      guests: db.guests.filter((g) => g.weddingId === wedding.id),
+      rsvps: db.rsvps.filter((r) => r.weddingId === wedding.id),
+      wishes: db.wishes.filter((w) => w.weddingId === wedding.id),
       settings,
     }
     const blob = new Blob([JSON.stringify(templateData, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `wedding-template-${slugifyVi(draftWedding.groom.shortName)}-${slugifyVi(draftWedding.bride.shortName)}.json`
+    a.download = `wedding-data.json`
     a.click()
     URL.revokeObjectURL(url)
-    triggerToast('✓ Đã xuất file Template JSON thành công!')
+    triggerToast('✓ Đã xuất toàn bộ dữ liệu thiệp & danh sách khách mời (wedding-data.json)!')
   }
 
   // Nhập cấu hình Template từ file JSON
