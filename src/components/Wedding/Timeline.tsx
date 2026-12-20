@@ -58,7 +58,7 @@ function TimelineIcon({ icon, alt, isJpg }: { icon: string; alt: string; isJpg: 
   )
 }
 
-export function Timeline({ events }: TimelineProps) {
+export function Timeline({  }: TimelineProps) {
   const shouldReduceMotion = useReducedMotion()
 
   const items = [
