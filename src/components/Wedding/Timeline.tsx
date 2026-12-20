@@ -10,7 +10,7 @@ const DEFAULT_TIMELINE = [
     time: '08:15',
     title: 'Đón khách',
     icon: '/images/icon-don-khach.png',
-    isJpg: true, 
+    isJpg: true,
   },
   {
     time: '08:30',
@@ -63,20 +63,20 @@ export function Timeline({ events }: TimelineProps) {
 
   const items = [
     {
-      time: events?.[0]?.time || DEFAULT_TIMELINE[0].time,
-      title: events?.[0]?.title || DEFAULT_TIMELINE[0].title,
+      time: DEFAULT_TIMELINE[0].time,
+      title: DEFAULT_TIMELINE[0].title,
       icon: DEFAULT_TIMELINE[0].icon,
       isJpg: DEFAULT_TIMELINE[0].isJpg,
     },
     {
-      time: events?.[1]?.time || DEFAULT_TIMELINE[1].time,
-      title: events?.[1]?.title || DEFAULT_TIMELINE[1].title,
+      time: DEFAULT_TIMELINE[1].time,
+      title: DEFAULT_TIMELINE[1].title,
       icon: DEFAULT_TIMELINE[1].icon,
       isJpg: DEFAULT_TIMELINE[1].isJpg,
     },
     {
-      time: events?.[2]?.time || DEFAULT_TIMELINE[2].time,
-      title: events?.[2]?.title || DEFAULT_TIMELINE[2].title,
+      time: DEFAULT_TIMELINE[2].time,
+      title: DEFAULT_TIMELINE[2].title,
       icon: DEFAULT_TIMELINE[2].icon,
       isJpg: DEFAULT_TIMELINE[2].isJpg,
     },
