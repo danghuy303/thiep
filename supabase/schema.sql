@@ -165,6 +165,9 @@ begin
   end loop;
 end $$;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+
 -- ============================================================
 -- STORAGE: Bucket "wedding-images" để lưu ảnh cưới thực
 -- ============================================================

@@ -282,11 +282,14 @@ export const syncService = {
 
   async pushWeddingWithStatus(rawPack: WeddingPack): Promise<{ ok: boolean; persistent: boolean; backend?: string; error?: string }> {
     if (supabase && isSupabaseConfigured()) {
+      this._lastError = undefined
       const ok = await this.pushWedding(rawPack)
-      return { ok, persistent: ok, backend: 'supabase' }
+      return { ok, persistent: ok, backend: 'supabase', error: ok ? undefined : this._lastError || 'Supabase từ chối ghi dữ liệu' }
     }
     return this.pushToApi(rawPack)
   },
+
+  _lastError: undefined as string | undefined,
 
   /**
    * Push a single wedding and its full data to Supabase (and /api/wedding fallback)
@@ -298,6 +301,7 @@ export const syncService = {
     }
 
     try {
+      this._lastError = undefined
       const { pack: cloudPack, changed } = await ensureCloudImages(rawPack)
       const now = new Date().toISOString()
       const pack: WeddingPack = {
@@ -328,6 +332,7 @@ export const syncService = {
         { onConflict: 'wedding_id' }
       )
       if (snapshotError) {
+        this._lastError = snapshotError.message
         console.error('Snapshot upsert error:', snapshotError.message)
         return false
       }

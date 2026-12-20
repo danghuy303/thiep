@@ -397,7 +397,7 @@ function InvitationBody(
                   {'TIỆC CƯỚI SẼ TỔ CHỨC TẠI TƯ GIA NHÀ GÁI'}
                 </motion.p>
                   <p className="text-xs text-amber-100/90 font-sans max-w-xs mx-auto leading-relaxed">
-                    {'(gần ngã tư chợ cá làng thủy trầm)'}
+                    {'Thôn Thủy Trầm, xã Tiên Lương, tỉnh Phú Thọ'}
                   </p>
               </motion.div>
             </div>
@@ -539,20 +539,20 @@ function InvitationBody(
                 LỄ THÀNH HÔN ĐƯỢC CỬ HÀNH TẠI TƯ GIA NHÀ TRAI
               </motion.p>
               <p className="text-xs mt-3 text-amber-100/90 font-sans">
-                VÀO LÚC {ceremony.time || '09:00'} · {cWeekday}
+                VÀO LÚC {'08:30'} · {'CHỦ NHẬT'}
               </p>
 
               <div className="flex items-center justify-center gap-3 my-3">
-                <span className="serif text-6xl text-amber-200 font-bold">{cDayStr}</span>
+                <span className="serif text-6xl text-amber-200 font-bold">{'17'}</span>
                 <div className="text-left font-sans text-xs tracking-wider border-l border-amber-200/40 pl-3">
-                  <p className="font-bold text-amber-200">THÁNG {cMonthStr}</p>
-                  <p className="opacity-80">{cYearStr}</p>
+                  <p className="font-bold text-amber-200">THÁNG {'01'}</p>
+                  <p className="opacity-80">{'2027'}</p>
                 </div>
               </div>
 
-              {wedding.lunarDate && (
-                <p className="text-[11px] italic text-amber-200/80 mt-1 font-serif">({wedding.lunarDate})</p>
-              )}
+             
+                <p className="text-[11px] italic text-amber-200/80 mt-1 font-serif">(Tức ngày 10 tháng 12 năm Bính Ngọ)</p>
+              
             </motion.div>
           </div>
         </div>
