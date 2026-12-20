@@ -241,11 +241,8 @@ function InvitationBody(
   const yearStr = dateObj.getFullYear()
 
   // Ceremony date breakdown
-  const ceremonyDateObj = new Date(`${ceremony.date || wedding.weddingDate}T00:00:00`)
-  const cDayStr = ceremonyDateObj.getDate().toString().padStart(2, '0')
-  const cMonthStr = (ceremonyDateObj.getMonth() + 1).toString().padStart(2, '0')
-  const cYearStr = ceremonyDateObj.getFullYear()
-  const cWeekday = weekdayVi(ceremony.date || wedding.weddingDate).toUpperCase()
+  // const ceremonyDateObj = new Date(`${ceremony.date || wedding.weddingDate}T00:00:00`)
+
 
   // Google Calendar URL Generator
   const generateGoogleCalendarUrl = () => {
