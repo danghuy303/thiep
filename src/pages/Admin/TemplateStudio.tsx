@@ -116,7 +116,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
     weddingId: wedding.id,
     coverTitle: 'Trân trọng kính mời',
     invitationPrefix: 'Kính mời',
-    defaultGuestLabel: 'Vợ chồng bạn chung',
+    defaultGuestLabel: '',
     shareMessageTemplate:
       '💌 {groom} & {bride} trân trọng kính mời {guest} đến chung vui trong ngày trọng đại {date}. Thiệp mời: {url}',
   }

@@ -219,7 +219,7 @@ export function createCleanDatabase(): AppDatabase {
         weddingId,
         coverTitle: 'Trân trọng kính mời',
         invitationPrefix: 'Kính mời',
-        defaultGuestLabel: 'Vợ chồng bạn chung',
+        defaultGuestLabel: '',
         shareMessageTemplate:
           '💌 {groom} & {bride} trân trọng kính mời {guest} đến chung vui trong ngày trọng đại {date}. Thiệp mời: {url}',
         seoTitle: 'Tuấn Huy & Thanh Huyền – Thiệp Cưới Online',
@@ -250,7 +250,7 @@ function loadDb(): AppDatabase {
       if (data.settings) {
         data.settings.forEach((s) => {
           if (typeof s.defaultGuestLabel === 'undefined') {
-            s.defaultGuestLabel = 'Vợ chồng bạn chung'
+            s.defaultGuestLabel = ''
           }
         })
       }
@@ -448,7 +448,7 @@ export const storeApi = {
       weddingId: id,
       coverTitle: 'Trân trọng kính mời',
       invitationPrefix: 'Kính mời',
-      defaultGuestLabel: 'Vợ chồng bạn chung',
+      defaultGuestLabel: '',
       shareMessageTemplate:
         '💌 {groom} & {bride} trân trọng kính mời {guest} đến chung vui trong ngày trọng đại {date}. Thiệp mời: {url}',
     }

@@ -593,7 +593,7 @@ export const syncService = {
               weddingId,
               coverTitle: settingsRow.cover_title || 'Trân trọng kính mời',
               invitationPrefix: settingsRow.invitation_prefix || 'Kính mời',
-              defaultGuestLabel: settingsRow.default_guest_label || 'Vợ chồng bạn chung',
+              defaultGuestLabel: settingsRow.default_guest_label ,
               shareMessageTemplate: settingsRow.share_message_template || '',
               seoTitle: settingsRow.seo_title,
               seoDescription: settingsRow.seo_description,
@@ -602,7 +602,7 @@ export const syncService = {
               weddingId,
               coverTitle: 'Trân trọng kính mời',
               invitationPrefix: 'Kính mời',
-              defaultGuestLabel: 'Vợ chồng bạn chung',
+              defaultGuestLabel: '',
               shareMessageTemplate: '',
             },
         events: (eventRows || []).map((e: any) => ({

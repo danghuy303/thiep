@@ -20,7 +20,7 @@ export function EnvelopeCover({
   onToggleMusic: () => void
 }) {
   const shouldReduceMotion = useReducedMotion()
-  const guestLabel = guest?.displayName || settings.defaultGuestLabel || 'Vợ chồng bạn chung'
+  const guestLabel = guest?.displayName 
 
   return (
     <div className="relative min-h-dvh bg-[#450b14] text-[#450b14] overflow-hidden flex flex-col items-center justify-center px-4 py-8">

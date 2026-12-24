@@ -650,7 +650,7 @@ export function GuestsEditor() {
 
             <textarea
               className="w-full h-44 border border-stone-300 rounded-xl p-3 text-sm font-mono outline-none focus:border-[#450b14]"
-              placeholder={`Bạn Huệ\nEm và người thương | Thân mời | Bạn cô dâu\nGia đình anh Nam | Kính mời | Họ hàng\nVợ chồng bạn Chung | Kính mời | Bạn chú rể`}
+              placeholder={`Bạn Huệ\nEm và người thương | Thân mời | Bạn cô dâu\nGia đình anh Nam | Kính mời | Kính mời | Bạn chú rể`}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
             />
