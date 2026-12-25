@@ -27,4 +27,6 @@ export const DEFAULT_OG = {
  *   weddingDate: '2027-02-14',
  * }
  */
-export const OG_OVERRIDES_BY_SLUG = {}
+export const OG_OVERRIDES_BY_SLUG = {
+  'chu-re-co-dau': { ...DEFAULT_OG },
+}

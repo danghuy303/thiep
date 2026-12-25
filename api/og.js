@@ -53,7 +53,7 @@ function resolveAbsoluteImageUrl(imagePath, origin) {
   if (!imagePath || typeof imagePath !== 'string') return fallback
 
   const trimmed = imagePath.trim()
-  if (!trimmed || trimmed.startsWith('data:')) return fallback
+  if (!trimmed || trimmed.startsWith('data:') || trimmed === '/hero-wedding.jpg') return fallback
   if (/^https?:\/\//i.test(trimmed)) return trimmed
 
   return `${origin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`
