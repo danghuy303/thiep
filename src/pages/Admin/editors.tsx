@@ -91,10 +91,10 @@ export function CoupleEditor() {
               <ImageField
                 label="📸 Ảnh cưới trong bao thư (SAVE THE DATE - Hiển thị nhô ra khỏi phong bao)"
                 value={draft.heroImage || draft.coverImage}
-                onChange={(heroImage) => set({ ...draft, heroImage, coverImage: heroImage })}
+                onChange={(heroImage) => set({ ...draft, heroImage, coverImage: draft.coverImage || heroImage })}
               />
               <ImageField
-                label="Ảnh bìa bổ sung (Cover Image)"
+                label="🖼️ Avatar Bìa Thiệp (Cover Image - Hiển thị bên phải bìa thiệp ngoài)"
                 value={draft.coverImage || draft.heroImage}
                 onChange={(coverImage) => set({ ...draft, coverImage })}
               />
@@ -183,14 +183,18 @@ export function AlbumEditor() {
             </div>
             <div className="mt-3 pt-2 border-t flex justify-between items-center text-xs">
               <button
-                className="text-xs bg-stone-100 px-2 py-1 rounded hover:bg-stone-200"
+                className={`text-xs px-2.5 py-1 rounded font-medium transition-colors ${
+                  p.url === wedding.coverImage || p.isCover
+                    ? 'bg-[#450b14] text-amber-100'
+                    : 'bg-stone-100 hover:bg-stone-200 text-stone-700'
+                }`}
                 onClick={() => {
                   const next = photos.map((x, idx) => (idx === i ? { ...x, isCover: true } : { ...x, isCover: false }))
                   storeApi.savePhotos(wedding.id, next)
                   storeApi.saveWedding({ ...wedding, coverImage: p.url })
                 }}
               >
-                Đặt làm Cover
+                {p.url === wedding.coverImage || p.isCover ? '★ Đang làm Bìa' : 'Đặt làm Bìa'}
               </button>
               <div className="flex gap-2">
                 <button disabled={i === 0} onClick={() => movePhoto(photos, i, -1, wedding.id)} className="disabled:opacity-30">

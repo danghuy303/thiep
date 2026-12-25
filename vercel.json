@@ -1,8 +1,13 @@
 {
+  "functions": {
+    "api/og.js": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
+      "source": "/((?!api/|assets/|images/|music/|.*\\..*).*)",
+      "destination": "/api/og?path=/$1"
     }
   ]
 }

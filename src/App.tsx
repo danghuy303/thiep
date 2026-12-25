@@ -32,6 +32,7 @@ export default function App() {
           <Route path="/w/:slug/:guestSlug" element={<WeddingPage />} />
           <Route path="/wedding/:slug" element={<WeddingPage />} />
           <Route path="/wedding/:slug/:guestSlug" element={<WeddingPage />} />
+          <Route path="/:slug" element={<WeddingPage />} />
           <Route path="/preview/:weddingId" element={<PreviewPage />} />
           <Route path="/preview/:weddingId/:guestSlug" element={<PreviewPage />} />
           <Route path="/admin/login" element={<AdminLogin />} />

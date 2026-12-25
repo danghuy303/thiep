@@ -362,7 +362,7 @@ async function getPackShared(slugOrId) {
   return { packs, backend: 'shared-json', persistent: true }
 }
 
-async function getPack(slugOrId) {
+export async function getPack(slugOrId) {
   // 1. Cloudflare R2
   const r2 = getR2Config()
   if (r2) {
