@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { Heart, Volume2, VolumeX } from 'lucide-react'
 import type { Guest, Wedding, WeddingSettings } from '../../types'
-import { formatWeddingDate } from '../../utils'
+// import { formatWeddingDate } from '../../utils'
 import { TrauCauOrnament } from './TrauCauOrnament'
 
 export function EnvelopeCover({
