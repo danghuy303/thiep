@@ -7,7 +7,6 @@ import { TrauCauOrnament } from './TrauCauOrnament'
 export function EnvelopeCover({
   wedding,
   guest,
-  settings,
   onOpen,
   musicOn,
   onToggleMusic,
@@ -104,7 +103,7 @@ export function EnvelopeCover({
         {/* Dynamic Guest Greeting Typography (Text style replacing dark box form) */}
         <div className="my-4 text-center z-10 w-full px-2">
           <p className="text-xs uppercase tracking-[0.25em] text-[#8c6d1e] font-sans font-semibold mb-1">
-            {guest?.prefix || settings.invitationPrefix || 'KÍNH MỜI'}
+            {'TRÂN TRỌNG KÍNH MỜI'}
           </p>
           <p className="serif text-2xl md:text-3xl text-[#450b14] font-bold tracking-tight leading-snug"> 
             {guestLabel}
