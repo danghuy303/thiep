@@ -1,15 +1,8 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { Heart, Volume2, VolumeX } from 'lucide-react'
 import type { Guest, Wedding, WeddingSettings } from '../../types'
-import { formatWeddingDate, weekdayVi } from '../../utils'
-
-function formatDotDate(iso: string): string {
-  const parts = iso.split('-')
-  if (parts.length === 3) {
-    return `${parts[2]} • ${parts[1]} • ${parts[0]}`
-  }
-  return formatWeddingDate(iso).replaceAll('/', ' • ')
-}
+import { formatWeddingDate } from '../../utils'
+import { TrauCauOrnament } from './TrauCauOrnament'
 
 export function EnvelopeCover({
   wedding,
@@ -27,49 +20,33 @@ export function EnvelopeCover({
   onToggleMusic: () => void
 }) {
   const shouldReduceMotion = useReducedMotion()
-  const guestLabel = guest?.displayName || settings.defaultGuestLabel
-  const coverPhoto = wedding.coverImage || wedding.heroImage || '/hero-wedding.jpg'
-  const dayOfWeek = weekdayVi(wedding.weddingDate).toUpperCase()
-  const timeLabel = wedding.weddingTime ? `${wedding.weddingTime.toUpperCase()} ` : ''
+  const guestLabel = guest?.displayName 
 
   return (
-    <div className="relative min-h-dvh bg-[#450b14] text-[#faf6f0] overflow-hidden flex flex-col items-center justify-center px-5 py-8 md:px-10 md:py-12">
-      {/* Subtle Ambient Radial Vignette */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(circle at 28% 50%, rgba(140, 36, 50, 0.28) 0%, rgba(69, 11, 20, 0) 60%)',
-        }}
-      />
-
+    <div className="relative min-h-dvh bg-[#450b14] text-[#450b14] overflow-hidden flex flex-col items-center justify-center px-4 py-8">
       {/* Background Floating Hearts Particle Effect */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-20">
-        {[...Array(10)].map((_, i) => (
+      <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-30">
+        {[...Array(12)].map((_, i) => (
           <motion.div
             key={i}
             className="absolute text-amber-200/40"
             style={{
-              left: `${(i * 19) % 94}%`,
+              left: `${(i * 17) % 95}%`,
               top: `${(i * 23) % 90}%`,
             }}
-            animate={
-              shouldReduceMotion
-                ? { opacity: 0.35 }
-                : {
-                    y: [0, -22, 0],
-                    opacity: [0.15, 0.5, 0.15],
-                    scale: [0.85, 1.08, 0.85],
-                  }
-            }
+            animate={shouldReduceMotion ? { opacity: 0.4 } : {
+              y: [0, -25, 0],
+              opacity: [0.2, 0.6, 0.2],
+              scale: [0.8, 1.1, 0.8],
+            }}
             transition={{
-              duration: 4.5 + (i % 3) * 1.8,
+              duration: 4 + (i % 3) * 2,
               repeat: Infinity,
               ease: 'easeInOut',
               delay: i * 0.4,
             }}
           >
-            <Heart size={10 + (i % 4) * 5} fill="currentColor" />
+            <Heart size={10 + (i % 4) * 6} fill="currentColor" />
           </motion.div>
         ))}
       </div>
@@ -78,86 +55,72 @@ export function EnvelopeCover({
       <button
         type="button"
         onClick={onToggleMusic}
-        className="absolute top-5 right-5 z-30 text-amber-100/90 bg-[#2d050b]/70 hover:bg-[#2d050b] p-2.5 rounded-full border border-amber-200/30 backdrop-blur-sm transition-colors"
+        className="absolute top-5 right-5 z-30 text-amber-100/90 bg-[#32060c]/60 p-2.5 rounded-full border border-amber-200/30 backdrop-blur-sm"
         aria-label="Nhạc nền"
       >
         {musicOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
       </button>
 
-      {/* Split Editorial Cover Layout (Matching Image 2 with Burgundy #450b14 theme) */}
+      {/* Central Envelope / Invitation Card (Matching Image 1) */}
       <motion.div
-        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+        animate={{ opacity: 1 }}
         transition={{ duration: shouldReduceMotion ? 0 : 0.8, ease: 'easeOut' }}
-        className="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-[1.1fr_0.9fr] items-center gap-7 md:gap-10"
+        className="relative w-full max-w-[370px] bg-[#faf6f0] rounded-2xl p-7 md:p-9 shadow-[0_25px_60px_rgba(0,0,0,0.55)] border border-amber-200/40 text-center flex flex-col items-center z-10"
       >
-        {/* Left Column: Typography & Invitation Info */}
-        <div className="flex flex-col items-center text-center px-2">
-          <p className="text-[11px] md:text-xs uppercase tracking-[0.35em] text-[#e5c882] font-sans font-medium mb-4">
-            THIỆP MỜI
-          </p>
+        {/* Decorative Floral Side Ornaments (Resized smaller & positioned to avoid obscuring text) */}
+        <TrauCauOrnament className="absolute -left-7 -top-7 w-20 md:w-22 h-auto pointer-events-none drop-shadow-sm z-0" opacity={0.75} />
+        <TrauCauOrnament className="absolute -right-7 -top-7 w-20 md:w-22 h-auto pointer-events-none -scale-x-100 drop-shadow-sm z-0" opacity={0.75} />
 
-          {/* Couple Names in Script Font */}
-          <div className="w-full my-1">
-            <h1 className="script text-5xl sm:text-6xl md:text-[62px] text-[#faf6f0] leading-[1.1] font-normal drop-shadow-sm">
-              {wedding.groom.shortName}
-            </h1>
-            <p className="script text-3xl md:text-4xl text-[#e5c882] my-1.5 leading-none">&amp;</p>
-            <h2 className="script text-5xl sm:text-6xl md:text-[62px] text-[#faf6f0] leading-[1.1] font-normal drop-shadow-sm">
-              {wedding.bride.shortName}
-            </h2>
-          </div>
-
-          {/* Dot-separated Date */}
-          <p className="serif text-xl sm:text-2xl md:text-[26px] font-bold tracking-[0.18em] text-[#faf6f0] mt-5 mb-2.5">
-            {formatDotDate(wedding.weddingDate)}
-          </p>
-
-          {/* Ceremony Time & Venue */}
-          <div className="space-y-1 text-[10px] sm:text-[11px] uppercase tracking-[0.2em] text-[#f3e7d3]/85 font-sans max-w-sm">
-            <p>
-              LỄ THÀNH HÔN • {timeLabel}
-              {dayOfWeek}
-            </p>
-            {wedding.venueName && <p>{wedding.venueName}</p>}
-          </div>
-
-          {/* Personalized Guest Greeting */}
-          {guestLabel && (
-            <div className="mt-5 pt-4 border-t border-amber-200/20 w-full max-w-[260px]">
-              <p className="text-[10px] uppercase tracking-[0.25em] text-[#e5c882] font-sans font-semibold mb-1">
-                {guest?.prefix || settings.invitationPrefix || 'KÍNH MỜI'}
-              </p>
-              <p className="serif text-xl sm:text-2xl text-[#faf6f0] font-semibold tracking-tight leading-snug">
-                {guestLabel}
-              </p>
-            </div>
-          )}
-
-          {/* Action Button: Mở thiệp */}
-          <motion.button
-            type="button"
-            onClick={onOpen}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            className="mt-6 bg-[#faf6f0] hover:bg-amber-50 text-[#450b14] font-semibold px-9 py-3 rounded-full text-xs tracking-[0.25em] uppercase shadow-[0_12px_30px_rgba(0,0,0,0.4)] border border-amber-200/60 transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <span>Mở thiệp</span>
-          </motion.button>
+        {/* Top Heart Icon Badge */}
+        <div className="w-11 h-11 rounded-full bg-[#450b14] text-amber-100 flex items-center justify-center mb-4 shadow-inner z-10">
+          <Heart size={20} fill="currentColor" />
         </div>
 
-        {/* Right Column: Framed Portrait Photo */}
-        <div className="flex justify-center md:justify-end">
-          <div className="relative w-full max-w-[250px] sm:max-w-[300px] md:max-w-[360px] aspect-[3/4] p-1.5 sm:p-2 border border-[#c9a24d]/45 bg-[#2d050b]/45 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
-            <div className="w-full h-full overflow-hidden border border-amber-100/15 bg-[#2d050b]">
-              <img
-                src={coverPhoto}
-                alt={`${wedding.groom.shortName} & ${wedding.bride.shortName}`}
-                className="w-full h-full object-cover object-center"
-              />
-            </div>
-          </div>
+        {/* Couple Names - Ensures clear visibility without floral overlap */}
+        <div className="z-10 w-full px-2 my-1">
+          <h1 className="serif text-3xl md:text-[34px] text-[#450b14] leading-snug font-normal tracking-tight">
+            {wedding.groom.shortName}
+          </h1>
+          <p className="script text-2xl text-[#c9a24d] my-1">&</p>
+          <h2 className="serif text-3xl md:text-[34px] text-[#450b14] leading-snug font-normal tracking-tight mb-2">
+            {wedding.bride.shortName}
+          </h2>
         </div>
+
+        {/* Subtle Decorative Line */}
+        <div className="flex items-center gap-2 my-2 text-[#c9a24d]/60 z-10">
+          <div className="h-px w-12 bg-[#c9a24d]/40" />
+          <span className="text-xs">❖</span>
+          <div className="h-px w-12 bg-[#c9a24d]/40" />
+        </div>
+
+        {/* Date Display */}
+        <p className="text-sm font-medium tracking-wide text-[#574312] mt-1 mb-1">
+          {/* {formatWeddingDate(wedding.weddingDate)} */}
+          17/01/2027
+        </p>
+
+        {/* Dynamic Guest Greeting Typography (Text style replacing dark box form) */}
+        <div className="my-4 text-center z-10 w-full px-2">
+          <p className="text-xs uppercase tracking-[0.25em] text-[#8c6d1e] font-sans font-semibold mb-1">
+            {guest?.prefix || settings.invitationPrefix || 'KÍNH MỜI'}
+          </p>
+          <p className="serif text-2xl md:text-3xl text-[#450b14] font-bold tracking-tight leading-snug"> 
+            {guestLabel}
+          </p>
+        </div>
+
+        {/* Action Button: Mở thiệp */}
+        <motion.button
+          type="button"
+          onClick={onOpen}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.96 }}
+          className="bg-[#450b14] hover:bg-[#5c101d] text-amber-100 font-medium px-9 py-3 rounded-full text-xs tracking-[0.25em] uppercase shadow-lg border border-amber-300/30 transition-all flex items-center gap-2 mt-2"
+        >
+          <span>Mở thiệp</span>
+        </motion.button>
       </motion.div>
     </div>
   )

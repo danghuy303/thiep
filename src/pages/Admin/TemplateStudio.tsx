@@ -378,14 +378,13 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
     storeApi.savePhotos(wedding.id, next)
   }
 
-  // Đặt làm Cover chính của album & bìa thiệp
+  // Đặt làm Cover chính của album & thiệp
   const handleSetCoverPhoto = (photoUrl: string) => {
     const nextPhotos = photos.map((p) => ({ ...p, isCover: p.url === photoUrl }))
     setPhotos(nextPhotos)
-    setDraftWedding((w) => ({ ...w, coverImage: photoUrl, heroImage: w.heroImage || photoUrl }))
+    setDraftWedding((w) => ({ ...w, coverImage: photoUrl, heroImage: photoUrl }))
     storeApi.savePhotos(wedding.id, nextPhotos)
-    storeApi.saveWedding({ ...draftWedding, coverImage: photoUrl, heroImage: draftWedding.heroImage || photoUrl })
-    triggerToast('✓ Đã đặt ảnh làm Avatar Bìa Thiệp!')
+    triggerToast('✓ Đã đặt ảnh làm Ảnh Bìa chính của thiệp!')
   }
 
   // Xuất toàn bộ cấu hình Template + danh sách khách mời ra file JSON (đầy đủ WeddingPack)
@@ -922,7 +921,7 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 description="Hiển thị nhô ra khi khách mở phong bao thiệp cưới"
                 value={draftWedding.heroImage || draftWedding.coverImage}
                 onChange={(url) => {
-                  const next = { ...draftWedding, heroImage: url, coverImage: draftWedding.coverImage || url }
+                  const next = { ...draftWedding, heroImage: url, coverImage: url }
                   setDraftWedding(next)
                   storeApi.saveWedding(next)
                   triggerToast(isSupabaseConfigured() ? '✓ Đã upload Ảnh Phong Bì & đồng bộ Supabase!' : '✓ Đã cập nhật Ảnh Phong Bì!')
@@ -931,18 +930,18 @@ function TemplateStudioInner({ wedding }: { wedding: Wedding }) {
                 weddingId={wedding.id}
               />
 
-              {/* 2. AVATAR BÌA THIỆP (COVER IMAGE) */}
+              {/* 2. ẢNH BÌA CHÍNH (HERO / COVER) */}
               <SingleImageUploader
-                title="🖼️ Avatar Bìa Thiệp (Cover Image)"
-                description="Ảnh chân dung hiển thị bên phải bìa thiệp ngoài & hình đại diện khi share link"
+                title="🖼️ Ảnh Bìa Chính (Cover Image)"
+                description="Ảnh bìa toàn màn hình và hình ảnh đại diện khi share link"
                 value={draftWedding.coverImage || draftWedding.heroImage}
                 onChange={(url) => {
                   const next = { ...draftWedding, coverImage: url, heroImage: draftWedding.heroImage || url }
                   setDraftWedding(next)
                   storeApi.saveWedding(next)
-                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Avatar Bìa Thiệp & đồng bộ Supabase!' : '✓ Đã cập nhật Avatar Bìa Thiệp!')
+                  triggerToast(isSupabaseConfigured() ? '✓ Đã upload Ảnh Bìa & đồng bộ Supabase!' : '✓ Đã cập nhật Ảnh Bìa!')
                 }}
-                badge="Bìa thiệp"
+                badge="Cover thiệp"
                 weddingId={wedding.id}
               />
 
