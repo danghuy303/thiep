@@ -18,7 +18,7 @@ import { EnvelopeGraphic } from '../../components/Wedding/EnvelopeGraphic'
 import { Lightbox } from '../../components/Wedding/Lightbox'
 import { AlbumGrid } from '../../components/Wedding/AlbumGrid'
 import { TrauCauOrnament } from '../../components/Wedding/TrauCauOrnament'
-import { GiftBoxCard } from '../../components/Wedding/GiftBoxCard'
+// import { GiftBoxCard } from '../../components/Wedding/GiftBoxCard'
 import { Timeline } from '../../components/Wedding/Timeline'
 import { fetchOnlineWishes, submitWish } from '../../services/wedding/wishService'
 
@@ -218,7 +218,7 @@ function InvitationBody(
   },
 ) {
   const shouldReduceMotion = useReducedMotion()
-  const { wedding, events, wishes, guestLabel, album, onLightbox, onGift } = props
+  const { wedding, events, wishes, guestLabel, album, onLightbox } = props
   const ceremony = events[0] || {
     title: 'Lễ thành hôn',
     date: wedding.weddingDate,
