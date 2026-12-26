@@ -391,10 +391,10 @@ function InvitationBody(
                   transition={{ duration: shouldReduceMotion ? 0 : 2, ease: 'easeOut' }}
                   className="text-xs uppercase tracking-[0.2em] text-[#e5c882] font-sans font-bold origin-center"
                 >
-                  {'TIỆC CƯỚI SẼ TỔ CHỨC TẠI TƯ GIA NHÀ GÁI'}
+                  {'TIỆC CƯỚI SẼ TỔ CHỨC TẠI NHÀ HÀNG SÔNG NÚI'}
                 </motion.p>
                   <p className="text-xs text-amber-100/90 font-sans max-w-xs mx-auto leading-relaxed">
-                    {'Thôn Thủy Trầm, xã Tiên Lương, tỉnh Phú Thọ'}
+                    {'Thôn Minh Tân, xã Cẩm Khê, tỉnh Phú Thọ'}
                   </p>
               </motion.div>
             </div>
@@ -631,7 +631,7 @@ function InvitationBody(
 
       {/* GIFT BOX CARD & CLOSING */}
       <section className="mt-12 text-center px-4 relative z-10 overflow-hidden">
-        <GiftBoxCard onOpen={onGift} />
+        {/* <GiftBoxCard onOpen={onGift} /> */}
 
         {/* Lời cảm ơn cuối trang: ~0,8 giây, không di chuyển */}
         <motion.div
